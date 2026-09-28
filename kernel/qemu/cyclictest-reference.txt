@@ -1,0 +1,6 @@
+date:    2026-09-28T21:52:24+03:00
+kernel:  6.12.111
+host:    niki (6.18.10+deb14-amd64)
+min_us:  1
+avg_us:  2
+max_us:  219

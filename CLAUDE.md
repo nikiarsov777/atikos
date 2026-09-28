@@ -15,7 +15,7 @@ Real-time минимална Linux дистрибуция за sysadmin & develo
 | База | Void Linux (glibc) fork |
 | Kernel | Linux + PREEMPT_RT patch |
 | Init | runit |
-| Package manager | XBPS (форк на void-packages) |
+| Package manager | XBPS (Void repo → форк в M4) |
 | Compositor | Sway (wlroots) |
 | Status bar | Waybar |
 | Terminal | foot |
@@ -38,10 +38,31 @@ BGOS/
 ├── CLAUDE.md              # този файл (план и context за агентите)
 ├── README.md
 ├── LICENSE                # MIT
-├── kernel/                # RT kernel config, patches, build скриптове
-│   ├── config-x86_64-rt
-│   ├── patches/
-│   └── build.sh
+├── kernel/                # RT kernel: fragments, profiles, snapshots, build
+│   ├── build.sh                 # profile-driven build
+│   ├── qemu-test.sh             # interactive QEMU boot
+│   ├── qemu-bench.sh            # cyclictest regression
+│   ├── regenerate-snapshots.sh
+│   ├── verify-snapshots.sh
+│   ├── config/
+│   │   ├── fragments/           # source of truth (Kconfig snippets)
+│   │   │   ├── base.config
+│   │   │   ├── x86_64.config
+│   │   │   ├── uefi.config
+│   │   │   ├── rt.config
+│   │   │   ├── storage.config
+│   │   │   ├── net.config
+│   │   │   ├── drm.config
+│   │   │   ├── security.config
+│   │   │   └── profiles/
+│   │   │       ├── generic.config   # acceptance profile
+│   │   │       └── qemu.config      # dev/CI fast loop
+│   │   └── snapshots/               # generated audit trail
+│   │       └── <kver>-<rtver>/
+│   ├── qemu/
+│   │   ├── baseline.json            # dev-qemu baseline (non-reference)
+│   │   └── cyclictest-reference.txt
+│   └── patches/
 ├── packages/              # XBPS templates (форк на void-packages подмножество)
 │   └── srcpkgs/
 ├── mklive/                # ISO builder (форк на void-mklive)
@@ -66,7 +87,7 @@ BGOS/
 
 | M | Deliverable | Est. |
 |---|---|---|
-| M1 | RT kernel builds + boots в QEMU | 1–2 wk |
+| M1 | RT kernel builds + boots в QEMU | ✅ v0.0.1-m1 |
 | M2 | Минимален rootfs, runit init, tty login | 1 wk |
 | M3 | Sway + Waybar сесия работи | 1 wk |
 | M4 | XBPS форк + първи локален repo build | 2 wk |

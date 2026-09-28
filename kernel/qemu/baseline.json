@@ -1,0 +1,18 @@
+{
+  "type": "qemu-development-baseline",
+  "reference_hardware": false,
+  "purpose": "M1 CI regression baseline",
+  "host": "niki",
+  "host_kernel": "6.18.10+deb14-amd64",
+  "guest_arch": "x86_64",
+  "profile": "qemu",
+  "kernel": "6.12.111-rt21",
+  "recorded_at": "2026-09-28T21:51:29+03:00",
+  "cyclictest": {
+    "args": "-q -l 20000 -p 80 -i 200 -m -D 10 -h 400",
+    "min_us": 1,
+    "avg_us": 2,
+    "max_us": 94
+  },
+  "tolerance_pct": 20
+}
