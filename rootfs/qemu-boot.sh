@@ -18,6 +18,6 @@ IMG="$REPO_ROOT/build/rootfs.img"
 exec qemu-system-x86_64 \
     -m 1G -smp 2 -cpu host -enable-kvm \
     -kernel "$KIMG" \
-    -drive file="$IMG",format=raw,if=virtio \
+    -drive file="$IMG",format=raw,if=virtio,snapshot=on \
     -append "root=/dev/vda rw console=ttyS0 preempt=full rootwait" \
     -nographic -no-reboot

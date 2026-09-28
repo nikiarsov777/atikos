@@ -28,6 +28,13 @@ EOF
 # --- Hostname (default; installer ще замени) ---
 echo "bgos" > "$ROOTFS/etc/hostname"
 
+# --- /etc/issue (login banner) ---
+log "writing /etc/issue"
+cat > "$ROOTFS/etc/issue" <<'EOF'
+BGOS \r (\n) (\l)
+
+EOF
+
 # --- MOTD ---
 cat > "$ROOTFS/etc/motd" <<'EOF'
 
