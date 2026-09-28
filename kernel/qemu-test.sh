@@ -23,11 +23,32 @@ build_initramfs() {
         mkdir -p "$IRD/$d"
     done
 
-    # busybox
-    BB="$(command -v busybox || true)"
-    [ -x "$BB" ] || { echo "busybox не е намерен на host-а" >&2; exit 1; }
+    # busybox: prefer static; fall back to dynamic + copy libs
+    BB=""
+    for cand in /usr/bin/busybox.static /bin/busybox.static /usr/sbin/busybox.static; do
+        [ -x "$cand" ] && BB="$cand" && break
+    done
+    if [ -z "$BB" ]; then
+        BB="$(command -v busybox || true)"
+    fi
+    [ -x "$BB" ] || { echo "busybox not found on host" >&2; exit 1; }
     cp "$BB" "$IRD/bin/busybox"
-    for a in sh ls cat mount umount echo mkdir ln poweroff reboot uname dmesg free; do
+
+    # If dynamic, copy interpreter + required shared libs
+    if ldd "$BB" >/dev/null 2>&1; then
+        mkdir -p "$IRD/lib" "$IRD/lib64"
+        LDSO="$(ldd "$BB" | awk '/ld-linux/ {print $1}')"
+        if [ -n "$LDSO" ] && [ -e "$LDSO" ]; then
+            cp -L "$LDSO" "$IRD/lib64/"
+        fi
+        ldd "$BB" | awk '/=>/ {print $3}' | while read -r lib; do
+            [ -e "$lib" ] || continue
+            cp -L "$lib" "$IRD/lib/"
+        done
+        echo "note: dynamic busybox; copied interpreter + libs into initramfs"
+    fi
+
+    for a in sh ls cat mount umount echo mkdir ln poweroff reboot uname dmesg free grep; do
         ln -sf busybox "$IRD/bin/$a"
     done
 
