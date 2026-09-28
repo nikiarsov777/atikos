@@ -1,0 +1,72 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# qemu-test.sh — boot BGOS RT kernel в QEMU с busybox initramfs
+#
+# Usage: ./qemu-test.sh [KVER]
+#
+# Изисква: qemu-system-x86_64, busybox-static (или busybox от host)
+
+set -eu
+
+KVER="${1:-6.12.111}"
+WORKDIR="${WORKDIR:-$(pwd)/build}"
+KIMG="$WORKDIR/linux-${KVER}/arch/x86/boot/bzImage"
+INITRD="$WORKDIR/initramfs.cpio.gz"
+
+[ -f "$KIMG" ] || { echo "kernel не е билднат: $KIMG" >&2; exit 1; }
+
+# --- Build minimal initramfs (busybox + init скрипт) ---
+build_initramfs() {
+    IRD="$WORKDIR/initramfs"
+    rm -rf "$IRD"
+    mkdir -p "$IRD"/{bin,sbin,etc,proc,sys,dev,tmp,run}
+
+    # busybox
+    BB="$(command -v busybox || true)"
+    [ -x "$BB" ] || { echo "busybox не е намерен на host-а" >&2; exit 1; }
+    cp "$BB" "$IRD/bin/busybox"
+    for a in sh ls cat mount umount echo mkdir ln poweroff reboot uname dmesg free; do
+        ln -sf busybox "$IRD/bin/$a"
+    done
+
+    # init
+    cat > "$IRD/init" <<'EOF'
+#!/bin/sh
+mount -t proc     proc     /proc
+mount -t sysfs    sysfs    /sys
+mount -t devtmpfs devtmpfs /dev
+
+cat <<BANNER
+
+  ____   ____  ___  ____
+ | __ ) / ___|/ _ \/ ___|
+ |  _ \| |  _| | | \___ \
+ | |_) | |_| | |_| |___) |
+ |____/ \____|\___/|____/   RT test boot
+
+BANNER
+
+uname -a
+echo
+grep -E 'PREEMPT|MODEL' /proc/version || true
+echo
+echo "Type 'poweroff' to exit QEMU."
+exec /bin/sh
+EOF
+    chmod +x "$IRD/init"
+
+    ( cd "$IRD" && find . | cpio -o -H newc 2>/dev/null | gzip -9 > "$INITRD" )
+    echo "initramfs: $INITRD ($(du -h "$INITRD" | cut -f1))"
+}
+
+build_initramfs
+
+# --- Boot ---
+exec qemu-system-x86_64 \
+    -m 512M \
+    -smp 2 \
+    -kernel "$KIMG" \
+    -initrd "$INITRD" \
+    -append "console=ttyS0 quiet preempt=full" \
+    -nographic \
+    -no-reboot

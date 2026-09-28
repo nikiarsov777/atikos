@@ -10,8 +10,8 @@
 
 set -eu
 
-KVER="${1:-6.12.4}"
-RTVER="${2:-rt5}"
+KVER="${1:-6.12.111}"
+RTVER="${2:-rt21}"
 KMAJOR="$(echo "$KVER" | cut -d. -f1).x"
 
 WORKDIR="${WORKDIR:-$(pwd)/build}"
