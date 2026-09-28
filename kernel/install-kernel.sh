@@ -9,6 +9,7 @@
 set -eu
 
 ROOTFS="${1:?rootfs dir required}"
+ROOTFS="$(cd "$ROOTFS" && pwd)"   # absolutize (make -C cd-ва в KSRC)
 KVER="${2:-6.12.111}"
 RTVER="${3:-rt21}"
 
@@ -31,7 +32,7 @@ log "installed bzImage → $ROOTFS/boot/vmlinuz-$FULLVER"
 
 # --- modules ---
 log "installing modules → $ROOTFS/lib/modules/$FULLVER"
-make -C "$KSRC" -s modules_install INSTALL_MOD_PATH="$ROOTFS" >/dev/null
+make -C "$KSRC" modules_install INSTALL_MOD_PATH="$ROOTFS" 2>&1 | tail -5
 
 # --- depmod ---
 if command -v depmod >/dev/null; then
