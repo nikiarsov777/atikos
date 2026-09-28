@@ -88,7 +88,7 @@ BGOS/
 | M | Deliverable | Est. |
 |---|---|---|
 | M1 | RT kernel builds + boots в QEMU | ✅ v0.0.1-m1 |
-| M2 | Минимален rootfs, runit init, tty login | 1 wk |
+| M2 | Минимален rootfs, runit init, tty login | ✅ v0.0.2-m2 |
 | M3 | Sway + Waybar сесия работи | 1 wk |
 | M4 | XBPS форк + първи локален repo build | 2 wk |
 | M5 | Live ISO boot-ва в QEMU и на metal | 2 wk |

@@ -28,6 +28,6 @@ Independent from git tag scheme.
 | Public release | Git tag | Date | Notes |
 |---|---|---|---|
 | (pre-alpha) | `v0.0.1-m1` | 2026-09-28 | RT kernel builds + boots in QEMU |
-| (pre-alpha) | `v0.0.2-m2` | TBD | Minimal rootfs, runit tty login |
+| (pre-alpha) | `v0.0.2-m2` | 2026-09-28 | Minimal Void-based rootfs (328 MB), runit boots to shell in QEMU |
 | ... | ... | ... | ... |
 | `alpha-1` | TBD | TBD | М9 = bootable ISO + installer + RT tune |
