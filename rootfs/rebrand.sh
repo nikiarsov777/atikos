@@ -1,0 +1,75 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# rootfs/rebrand.sh — replace Void identity with BGOS, install BGOS defaults.
+#
+# Usage: ./rebrand.sh <ROOTFS_DIR>
+
+set -eu
+
+ROOTFS="${1:?rootfs dir required}"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+[ -d "$ROOTFS" ] || { echo "not a directory: $ROOTFS" >&2; exit 1; }
+
+log() { printf '[rebrand] %s\n' "$*"; }
+
+# --- /etc/os-release ---
+log "writing /etc/os-release"
+cat > "$ROOTFS/etc/os-release" <<'EOF'
+NAME="BGOS"
+PRETTY_NAME="BGOS (BullGharOS)"
+ID=bgos
+ID_LIKE=void
+VERSION="0.0-alpha"
+VERSION_ID="0.0"
+HOME_URL="https://github.com/anomalyco/opencode"
+EOF
+
+# --- Hostname (default; installer ще замени) ---
+echo "bgos" > "$ROOTFS/etc/hostname"
+
+# --- MOTD ---
+cat > "$ROOTFS/etc/motd" <<'EOF'
+
+Welcome to BGOS (BullGharOS) — real-time minimal Linux.
+
+EOF
+
+# --- Remove Void artwork if present ---
+rm -f "$ROOTFS/usr/share/backgrounds/void"*.png 2>/dev/null || true
+
+# --- Install BGOS defaults ---
+log "installing BGOS defaults"
+install -Dm755 "$REPO_ROOT/scripts/bgos-rt-tune" \
+    "$ROOTFS/usr/local/sbin/bgos-rt-tune"
+
+# Sway/Waybar/foot skeletons в /etc/skel (за нови users)
+mkdir -p "$ROOTFS/etc/skel/.config/sway" \
+         "$ROOTFS/etc/skel/.config/waybar" \
+         "$ROOTFS/etc/skel/.config/foot"
+cp "$REPO_ROOT/defaults/sway/config"           "$ROOTFS/etc/skel/.config/sway/config"
+cp "$REPO_ROOT/defaults/waybar/config.jsonc"   "$ROOTFS/etc/skel/.config/waybar/config.jsonc"
+cp "$REPO_ROOT/defaults/waybar/style.css"      "$ROOTFS/etc/skel/.config/waybar/style.css"
+cp "$REPO_ROOT/defaults/foot/foot.ini"         "$ROOTFS/etc/skel/.config/foot/foot.ini"
+
+# --- RT limits ---
+mkdir -p "$ROOTFS/etc/security/limits.d"
+cat > "$ROOTFS/etc/security/limits.d/rt.conf" <<'EOF'
+# BGOS: real-time user capabilities
+@rtusers  -  rtprio     99
+@rtusers  -  memlock    unlimited
+@rtusers  -  nice       -20
+EOF
+
+# --- runit: enable core services (M2 minimum) ---
+log "enabling runit services (agetty-tty1, udevd, dhcpcd)"
+mkdir -p "$ROOTFS/etc/runit/runsvdir/default"
+for sv in agetty-tty1 udevd dhcpcd; do
+    if [ -d "$ROOTFS/etc/sv/$sv" ]; then
+        ln -sf "/etc/sv/$sv" "$ROOTFS/etc/runit/runsvdir/default/$sv"
+    else
+        log "  WARN: /etc/sv/$sv missing (package not installed?)"
+    fi
+done
+
+log "rebrand complete"

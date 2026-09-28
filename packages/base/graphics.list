@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+# BGOS graphics.list — Wayland desktop stack.
+# Инсталира се само при desktop profile.
+
+# --- Wayland core ---
+wayland                # protocol + libs
+wayland-protocols
+wlroots                # compositor framework (Sway dep)
+xdg-desktop-portal-wlr # screen sharing / file picker for wlroots
+
+# --- Compositor + session ---
+sway                   # tiling compositor
+swaybg                 # wallpaper
+swayidle               # idle handler
+swaylock               # screen lock
+
+# --- UX ---
+waybar                 # status bar
+foot                   # Wayland-native terminal
+fuzzel                 # launcher
+mako                   # notifications
+
+# --- Mesa / DRM userspace ---
+mesa                   # OpenGL / Vulkan userspace
+mesa-dri               # DRI drivers
+libdrm                 # DRM userspace lib
+
+# --- Input runtime ---
+libinput               # touchpad/mouse/keyboard
+libxkbcommon           # keyboard layouts
+
+# --- Fonts ---
+font-jetbrains-mono-ttf
+nerd-fonts-symbols-ttf # icons for waybar

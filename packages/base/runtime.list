@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# BGOS runtime.list — минимален runtime baseline.
+# Всеки пакет с обосновка. Ако не може да се обоснове → не влиза.
+
+# --- Init & PID 1 ---
+runit                  # PID 1, service supervisor
+runit-void             # Void runit integration (early boot scripts)
+
+# --- Core userland (POSIX baseline) ---
+base-files             # /etc/os-release skeleton (rebrand-ва се)
+glibc                  # C library (glibc build)
+bash                   # login shell + admin scripting
+coreutils              # ls, cp, mv, install, ...
+util-linux             # mount, umount, lsblk, blkid, agetty
+findutils              # find, xargs
+grep                   # grep, egrep
+sed                    # stream editor
+gawk                   # awk (Void default)
+iana-etc               # /etc/services, /etc/protocols
+tzdata                 # timezone database
+procps-ng              # ps, top, sysctl
+psmisc                 # killall, pstree
+which                  # POSIX which
+
+# --- Device / kernel runtime ---
+eudev                  # udev fork (Void default) — device management
+kmod                   # modprobe, lsmod, insmod
+kbd                    # loadkeys, setfont, chvt
+
+# --- Session / seat ---
+seatd                  # non-root Wayland session; runit svc
+polkit                 # optional; needed by network managers/desktop tools
+
+# --- Networking essentials ---
+iproute2               # ip, ss (replaces net-tools)
+iputils                # ping
+dhcpcd                 # default DHCP client
+openssh                # ssh server + client (sysadmin baseline)
+
+# --- Storage tools ---
+e2fsprogs              # mkfs.ext4, e2fsck
+btrfs-progs            # btrfs userspace
+dosfstools             # mkfs.vfat (EFI system partition)
+cryptsetup             # LUKS
+lvm2                   # LVM (optional install-time)
+
+# --- Boot integration ---
+limine                 # bootloader (BIOS + UEFI)
+
+# --- Info ---
+fastfetch              # system info banner

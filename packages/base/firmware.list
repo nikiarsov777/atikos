@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# BGOS firmware.list — mainstream binary blobs.
+# Не се включва automatically; installer избира по CPU/GPU detection.
+
+# --- CPU microcode ---
+intel-ucode            # Intel CPU microcode
+linux-firmware-amd     # AMD CPU + GPU firmware
+
+# --- GPU firmware ---
+linux-firmware-intel   # i915 GuC/HuC
+linux-firmware-nvidia  # nouveau signed firmware
+
+# --- WiFi firmware ---
+linux-firmware-network # iwlwifi, ath10k/11k, rtw88/89, mt76

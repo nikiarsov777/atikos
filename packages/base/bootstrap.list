@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# BGOS bootstrap.list — минимален set за chroot от Void repo.
+# Изисква се от rootfs/bootstrap.sh (phase 1).
+# След bootstrap `base-voidstrap` се премахва (виж rebrand.sh).
+#
+# Format: по един пакет на ред; # коментари; празни редове ignore.
+
+base-voidstrap    # bootstrap helper; премахва се след първоначален chroot
+xbps              # package manager (нужен и на инсталираната система)

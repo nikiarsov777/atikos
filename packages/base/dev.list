@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# BGOS dev.list — opt-in по време на install ("developer" tick).
+# Не част от minimum runtime.
+
+git
+vim
+curl
+wget
+tmux
+htop
+strace
+gdb
+tcpdump
+rsync
+man-db
+man-pages
+pkgconf
+make
+gcc
