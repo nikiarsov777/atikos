@@ -62,14 +62,26 @@ cat > "$ROOTFS/etc/security/limits.d/rt.conf" <<'EOF'
 EOF
 
 # --- runit: enable core services (M2 minimum) ---
-log "enabling runit services (agetty-tty1, udevd, dhcpcd)"
+log "enabling runit services"
 mkdir -p "$ROOTFS/etc/runit/runsvdir/default"
-for sv in agetty-tty1 udevd dhcpcd; do
+# agetty-ttyS0 = QEMU -nographic serial console
+for sv in agetty-tty1 agetty-tty2 agetty-tty3 agetty-tty4 agetty-tty5 agetty-tty6 \
+          agetty-ttyS0 udevd dhcpcd; do
     if [ -d "$ROOTFS/etc/sv/$sv" ]; then
         ln -sf "/etc/sv/$sv" "$ROOTFS/etc/runit/runsvdir/default/$sv"
     else
         log "  WARN: /etc/sv/$sv missing (package not installed?)"
     fi
 done
+
+# --- Passwordless root (dev only; installer M6 ще set-не proper) ---
+# Директно editing на /etc/shadow (по-надежден от chroot passwd -d).
+if [ -w "$ROOTFS/etc/shadow" ]; then
+    log "setting root to passwordless (dev)"
+    sed -i 's|^root:[^:]*:|root::|' "$ROOTFS/etc/shadow"
+elif [ -f "$ROOTFS/etc/shadow" ]; then
+    log "  WARN: /etc/shadow not writable (root-owned?); skipping passwd -d"
+    log "        run: sudo sed -i 's|^root:[^:]*:|root::|' $ROOTFS/etc/shadow"
+fi
 
 log "rebrand complete"

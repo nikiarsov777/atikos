@@ -1,0 +1,23 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# qemu-boot.sh — boot BGOS rootfs.img in QEMU (direct kernel boot).
+#
+# Usage: ./rootfs/qemu-boot.sh
+# Login: root (no password)
+
+set -eu
+
+KVER="${KVER:-6.12.111}"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+KIMG="$REPO_ROOT/build/linux-${KVER}/arch/x86/boot/bzImage"
+IMG="$REPO_ROOT/build/rootfs.img"
+
+[ -f "$KIMG" ] || { echo "kernel not built: $KIMG" >&2; exit 1; }
+[ -f "$IMG" ]  || { echo "rootfs image not built: $IMG (run mkimage.sh)" >&2; exit 1; }
+
+exec qemu-system-x86_64 \
+    -m 1G -smp 2 -cpu host -enable-kvm \
+    -kernel "$KIMG" \
+    -drive file="$IMG",format=raw,if=virtio \
+    -append "root=/dev/vda rw console=ttyS0 preempt=full rootwait" \
+    -nographic -no-reboot
