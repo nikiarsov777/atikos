@@ -19,7 +19,9 @@ INITRD="$WORKDIR/initramfs.cpio.gz"
 build_initramfs() {
     IRD="$WORKDIR/initramfs"
     rm -rf "$IRD"
-    mkdir -p "$IRD"/{bin,sbin,etc,proc,sys,dev,tmp,run}
+    for d in bin sbin etc proc sys dev tmp run; do
+        mkdir -p "$IRD/$d"
+    done
 
     # busybox
     BB="$(command -v busybox || true)"
