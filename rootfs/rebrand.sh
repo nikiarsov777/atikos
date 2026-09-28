@@ -74,6 +74,22 @@ for sv in agetty-tty1 agetty-tty2 agetty-tty3 agetty-tty4 agetty-tty5 agetty-tty
     fi
 done
 
+# --- agetty-ttyS0 autologin (dev/QEMU serial console) ---
+# PAM в minimal Void bootstrap няма system-local-login → normal login fail-ва.
+# Autologin заобикаля PAM за serial console. За реални TTY-и (tty1..6)
+# в installed system, installer ще инсталира правилния PAM base.
+if [ -d "$ROOTFS/etc/sv/agetty-ttyS0" ] && [ -w "$ROOTFS/etc/sv/agetty-ttyS0" ]; then
+    log "enabling autologin on ttyS0 (dev)"
+    cat > "$ROOTFS/etc/sv/agetty-ttyS0/conf" <<'AGETTY_EOF'
+GETTY_ARGS="-L --autologin root --noclear"
+if [ -x /sbin/agetty -o -x /bin/agetty ]; then
+    GETTY_ARGS="${GETTY_ARGS} -8"
+fi
+BAUD_RATE=115200
+TERM_NAME=vt100
+AGETTY_EOF
+fi
+
 # --- Passwordless root (dev only; installer M6 ще set-не proper) ---
 # Директно editing на /etc/shadow (по-надежден от chroot passwd -d).
 if [ -w "$ROOTFS/etc/shadow" ]; then
