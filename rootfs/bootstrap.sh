@@ -57,7 +57,11 @@ docker run --rm --privileged \
     "$VOID_IMAGE" \
     sh -c "
         set -eu
+        # Sync host XBPS metadata first
         xbps-install -S -y
+        # Pre-seed target keys so xbps doesn't prompt for pubkey import (non-TTY)
+        mkdir -p /rootfs/var/db/xbps/keys
+        cp -n /var/db/xbps/keys/*.plist /rootfs/var/db/xbps/keys/ 2>/dev/null || true
         xbps-install -Sy -R '$VOID_REPO' -r /rootfs $BOOTSTRAP_PKGS $RUNTIME_PKGS $DESKTOP_PKGS $DEV_PKGS
     "
 
