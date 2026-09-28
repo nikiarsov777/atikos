@@ -1,0 +1,60 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# bgos-rt-tune — runtime RT latency tuning for BGOS
+#
+# Прилага sysctl / sysfs настройки за минимален jitter.
+# Изисква root.
+
+set -eu
+
+log() { printf '[bgos-rt-tune] %s\n' "$*"; }
+
+[ "$(id -u)" -eq 0 ] || { echo "must run as root" >&2; exit 1; }
+
+# --- CPU governor -> performance
+if [ -d /sys/devices/system/cpu ]; then
+    for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+        [ -w "$g" ] && echo performance > "$g" || true
+    done
+    log "cpu governor -> performance"
+fi
+
+# --- Transparent Huge Pages -> never (jitter source)
+if [ -w /sys/kernel/mm/transparent_hugepage/enabled ]; then
+    echo never > /sys/kernel/mm/transparent_hugepage/enabled
+    log "THP -> never"
+fi
+
+# --- NMI watchdog off
+if [ -w /proc/sys/kernel/nmi_watchdog ]; then
+    echo 0 > /proc/sys/kernel/nmi_watchdog
+    log "nmi_watchdog -> 0"
+fi
+
+# --- VM tuning
+sysctl -q -w vm.swappiness=1
+sysctl -q -w vm.stat_interval=120
+sysctl -q -w vm.dirty_ratio=10
+sysctl -q -w vm.dirty_background_ratio=5
+log "vm.* tuned"
+
+# --- Kernel scheduler
+sysctl -q -w kernel.sched_rt_runtime_us=-1 2>/dev/null || true
+sysctl -q -w kernel.timer_migration=0 2>/dev/null || true
+log "sched tuned"
+
+# --- IRQ affinity: shift IRQs away from isolated cores
+# Isolated cores се четат от /proc/cmdline (isolcpus=...)
+ISOL="$(cat /sys/devices/system/cpu/isolated 2>/dev/null || true)"
+if [ -n "$ISOL" ]; then
+    # Housekeeping mask = всички - isolated. За простота: CPU0.
+    HK_MASK=1
+    for irq_dir in /proc/irq/[0-9]*; do
+        irq="$(basename "$irq_dir")"
+        [ -w "$irq_dir/smp_affinity" ] || continue
+        printf '%x' "$HK_MASK" > "$irq_dir/smp_affinity" 2>/dev/null || true
+    done
+    log "IRQs pinned to housekeeping CPU (isolated: $ISOL)"
+fi
+
+log "done"

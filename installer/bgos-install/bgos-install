@@ -1,0 +1,65 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# bgos-install — TUI installer за BGOS (skeleton, M6)
+#
+# Изисква: whiptail, parted, mkfs.*, xbps-install (chroot), limine
+#
+# Този файл е скелет. Пълна имплементация идва в M6.
+
+set -eu
+
+VERSION="0.0.1-skeleton"
+LOG=/tmp/bgos-install.log
+
+die()  { whiptail --title "ГРЕШКА" --msgbox "$1" 10 60; exit 1; }
+info() { whiptail --title "BGOS Installer" --msgbox "$1" 10 60; }
+
+require_root() {
+    [ "$(id -u)" -eq 0 ] || die "Installer-ът изисква root."
+}
+
+step_welcome() {
+    whiptail --title "BGOS $VERSION" --msgbox \
+"Добре дошъл в BGOS installer.
+
+Ще преминем през:
+  1. Locale / keymap
+  2. Disk partitioning
+  3. User account
+  4. RT profile
+  5. Bootloader (Limine)
+
+Log: $LOG" 15 65
+}
+
+step_locale()  { : "TODO: locale/keymap избор"; }
+step_disk()    { : "TODO: guided/manual partitioning"; }
+step_user()    { : "TODO: hostname/user/sudo"; }
+
+step_rt_profile() {
+    PROFILE=$(whiptail --title "RT Profile" --menu \
+"Избери latency профил:" 18 70 4 \
+    "desktop"     "Soft-RT, всички cores available" \
+    "workstation" "1 изолиран core за RT workloads" \
+    "hard-rt"     "Aggressive: isolcpus, nohz_full, rcu_nocbs" \
+    "server"      "Headless, без GUI" \
+    3>&1 1>&2 2>&3) || die "Отказано."
+    echo "$PROFILE" > /tmp/bgos-rt-profile
+}
+
+step_bootloader() { : "TODO: Limine install (BIOS+UEFI)"; }
+step_finish()     { info "Инсталацията завърши. Рестартирай."; }
+
+main() {
+    require_root
+    exec 2>>"$LOG"
+    step_welcome
+    step_locale
+    step_disk
+    step_user
+    step_rt_profile
+    step_bootloader
+    step_finish
+}
+
+main "$@"

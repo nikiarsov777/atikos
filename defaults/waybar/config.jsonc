@@ -1,0 +1,40 @@
+// BGOS default Waybar config
+// SPDX-License-Identifier: MIT
+{
+    "layer": "top",
+    "position": "top",
+    "height": 26,
+    "spacing": 6,
+
+    "modules-left":   ["sway/workspaces", "sway/mode"],
+    "modules-center": ["sway/window"],
+    "modules-right":  ["cpu", "memory", "temperature", "pulseaudio", "network", "clock", "tray"],
+
+    "sway/workspaces": {
+        "disable-scroll": true,
+        "format": "{name}"
+    },
+
+    "clock": {
+        "format": "{:%Y-%m-%d %H:%M}",
+        "tooltip-format": "<tt>{calendar}</tt>"
+    },
+
+    "cpu":    { "format": "cpu {usage}%", "interval": 2 },
+    "memory": { "format": "mem {percentage}%" },
+    "temperature": {
+        "critical-threshold": 85,
+        "format": "{temperatureC}°C"
+    },
+    "network": {
+        "format-wifi":     "{essid} ({signalStrength}%)",
+        "format-ethernet": "eth {ipaddr}",
+        "format-disconnected": "offline"
+    },
+    "pulseaudio": {
+        "format": "vol {volume}%",
+        "format-muted": "muted",
+        "on-click": "pavucontrol"
+    },
+    "tray": { "spacing": 8 }
+}

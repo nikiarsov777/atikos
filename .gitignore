@@ -1,0 +1,13 @@
+build/
+*.iso
+*.img
+*.tar.xz
+*.tar.gz
+*.patch.xz
+kernel/build/
+mklive/build/
+packages/hostdir/
+packages/masterdir*/
+*.log
+*.swp
+.DS_Store
