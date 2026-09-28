@@ -88,7 +88,9 @@ done
 if [ -d "$ROOTFS/etc/sv/agetty-ttyS0" ] && [ -w "$ROOTFS/etc/sv/agetty-ttyS0" ]; then
     log "enabling autologin on ttyS0 (dev)"
     cat > "$ROOTFS/etc/sv/agetty-ttyS0/conf" <<'AGETTY_EOF'
-GETTY_ARGS="-L --autologin root --noclear"
+# Skip login/PAM entirely: exec /bin/bash directly as PID 1's child.
+# -n = no login prompt; -l /bin/bash = exec this instead of /bin/login.
+GETTY_ARGS="-L -n -l /bin/bash --noclear"
 if [ -x /sbin/agetty -o -x /bin/agetty ]; then
     GETTY_ARGS="${GETTY_ARGS} -8"
 fi
