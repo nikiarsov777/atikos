@@ -1,6 +1,20 @@
 # BGOS — Current Status
 
-*Last updated: 2026-09-28*
+*Last updated: 2026-09-30 (M5 kickoff)*
+
+## Direction change (2026-09-30)
+
+- **M3 QEMU validation deferred** — Sway/Waybar код-complete, но QEMU virtio-gpu debug spiral не струва седмица. Real visual acceptance гейт се мести на M5 metal boot.
+- **M4 postponed** — Live ISO ще pull-ва от upstream Void repo pre-alpha. Own XBPS repo work се връща след M5 когато знаем реалния package set.
+- **M5 sub-phases:**
+  | Sub | Deliverable |
+  |---|---|
+  | M5.1 | Initramfs skeleton + kernel additions (`BLK_DEV_LOOP=y`, `ISO9660_FS=y`) |
+  | M5.2 | Squashfs pipeline + live overlay |
+  | M5.3 | Limine integration + hybrid BIOS/UEFI ISO |
+  | M5.4 | USB flash + BIOS boot on dev laptop |
+  | M5.5 | UEFI boot validation |
+  | M5.6 | Bug fixes + docs/M5.md finalise |
 
 ## Progress
 
@@ -9,13 +23,14 @@
 | M0 | Repo scaffold, CLAUDE.md, LICENSE | — | ✅ |
 | M1 | RT kernel builds + boots в QEMU | `v0.0.1-m1` | ✅ |
 | M2 | Минимален rootfs, runit init, shell login | `v0.0.2-m2` | ✅ |
-| M3 | Sway + Waybar сесия работи | — | 🔜 next |
-| M4 | XBPS форк + локален repo build | — | pending |
-| M5 | Live ISO (Limine) в QEMU + metal | — | pending |
-| M6 | TUI installer (bgos-install) | — | pending |
+| M3 | Sway + Waybar сесия работи | — | ✅ code / ⏸ validation deferred to M5 |
+| M4 | XBPS форк + локален repo build | — | postponed (post-M5) |
+| M5 | Live ISO (Limine) на bare-metal | — | 🚧 in progress |
+| M6 | TUI installer + Generation Phase A (btrfs layout + manifests) | — | pending |
 | M7 | Calamares интеграция | — | pending |
 | M8 | RT tuning + cyclictest < 1ms | — | pending |
-| M9 | Alpha release | — | pending |
+| M9 | Alpha release (ships Generation Phase A) | — | pending |
+| M10 | Generation Phase B: `bgos-generation` CLI + rollback + watchdog | — | pending |
 
 ## What works today
 
@@ -86,6 +101,9 @@ docs/
 ├── HARDWARE-TRACKS.md          three-track model
 ├── M1.md, M1-qemu-baseline.md, M1-hardware-latency.md
 ├── M2.md
+├── M3.md
+├── M5.md
+├── GENERATIONS.md              normative spec: rollback contract, layout, CLI
 ├── RELEASES.md
 └── STATUS.md                   this file
 
@@ -114,6 +132,9 @@ Exit QEMU: `poweroff` inside guest, or `Ctrl-A x`.
 - **Elevation:** sudo
 - **Installer:** own TUI + Calamares GUI (live ISO only)
 - **Hardware tracks:** three tiers — Reference Desktop (TBD), RT Reference (TBD), QEMU (deterministic CI)
+- **Filesystem default:** btrfs с BGOS subvolume layout (`@`, `@home`, `@var-log`, `@var-cache`, `@bgos`, `@gen-<id>`)
+- **Generation system:** safety rollback, не NixOS reproducibility; per-version co-installable kernels; `/home` никога не rollback-ва; `bgos.*` cmdline namespace reserved. Виж `docs/GENERATIONS.md`.
+- **Rollout:** Phase A (layout + manifest) в M6/v0.1; Phase B (пълен rollback) в M10/v1.0; Phase C (transactional) — post-v1, opt-in
 - **Config:** fragments = source of truth, snapshots = audit artifact
 - **Regression signal:** cyclictest avg (max noisy in virt)
 - **Kernel dependency injection:** absolute paths (make -C hazard)
@@ -121,40 +142,71 @@ Exit QEMU: `poweroff` inside guest, or `Ctrl-A x`.
 - **QEMU boot:** direct kernel + rootfs.img with `snapshot=on` (root-owned img)
 - **Tags:** `v0.<Y>.<Z>-m<N>` internal; `alpha-N`/`beta-N`/`1.0.0` public
 
-## Next session — M3 (Sway + Waybar)
+## Next session — Продължаваме M5.3 → M5.4 (ISO build → USB boot)
 
-### Goals
-1. Rebuild rootfs with `INCLUDE_DESKTOP=1 ./rootfs/bootstrap.sh`
-2. Enable `seatd` runit service (required for non-root Wayland)
-3. Verify Sway starts, Waybar renders, foot opens
-4. Autostart from `/etc/skel/.config/sway/config` works
+### Къде сме спрели (2026-09-30 EOD)
 
-### Prep questions to resolve first
-1. **QEMU display:** switch from `-nographic` to `-vga virtio -display gtk` (or sdl). Confirm host has GTK QEMU support.
-2. **User account:** M2 boots as root. Sway typically needs non-root user. Create `bgos` user in `rebrand.sh` and add to `_seatd` group?
-3. **KMS driver:** in guest we get `virtio-gpu` (`DRM_VIRTIO_GPU=y` already in `drm.config`). Should work out of box with Sway.
-4. **Fonts:** JetBrains Mono + Nerd Font symbols in `graphics.list` — confirm Void packages exist under those exact names.
+Целият M5 code е написан:
+- `mklive/` дърво: `build-iso.sh`, `initramfs/{init,build.sh}`, `limine/{limine.conf,install-limine.sh}`, `live-overlay/`
+- Kernel fragments обновени: `BLK_DEV_LOOP=y`, `ISO9660_FS=y`, `JOLIET=y`, `ZISOFS=y`
+- `packages/base/runtime.list` + `busybox` (нужен за initramfs)
+- Docs: `docs/M5.md` пълен spec
 
-### Likely bugs to hit
-- **XDG_RUNTIME_DIR** not set → Sway fails. Add to bash profile via `/etc/profile.d/xdg.sh`.
-- **seatd socket permissions** → user not in `_seatd` group.
-- **No input devices** in QEMU → need `-device virtio-keyboard,virtio-tablet` or use USB emulation.
-- **Font package names** in Void: `font-jetbrains-mono-ttf` (verify), `nerd-fonts-symbols-ttf` (may be `nerd-fonts`).
+**Последна грешка която удари:** `mklive/initramfs/build.sh` използваше bash brace expansion `{bin,sbin,...}` което dash не разбира → `mkdir -p` не създаваше директориите → `cp busybox` fail-ваше с "No such file or directory". **Fix е приложен** (явно изброяване на директории в for loop).
 
-### First commands next session
+**Междинно състояние на rootfs:**
+- Юзърът инсталира ръчно `busybox` в `build/rootfs/` през docker (Вариант A) — това вече е там
+- Rootfs има вече kernel installed + rebrand приложен (от предишни runs)
+- Затова `./mklive/build-iso.sh` при следващ run ще прескочи bootstrap и ще започне директно от Live overlay инжектирането
+
+### Първи команди утре
+
 ```sh
-sudo rm -rf build/rootfs
-INCLUDE_DESKTOP=1 ./rootfs/bootstrap.sh
+# 1. Rebuild kernel (заради новите storage fragments — LOOP=y, ISO9660=y)
+./kernel/build.sh -p qemu
+
+# 2. Reinstall kernel в rootfs (defrag след fragment update)
 sudo ./kernel/install-kernel.sh build/rootfs
-# then M3-specific fixes in rebrand.sh: create bgos user, enable seatd, XDG env
-sudo ./rootfs/mkimage.sh
-qemu-system-x86_64 -m 2G -smp 2 -cpu host -enable-kvm \
-    -kernel build/linux-6.12.111/arch/x86/boot/bzImage \
-    -drive file=build/rootfs.img,format=raw,if=virtio,snapshot=on \
-    -device virtio-vga-gl -display gtk,gl=on \
-    -device virtio-keyboard -device virtio-tablet \
-    -append "root=/dev/vda rw rootwait quiet"
+
+# 3. Build ISO
+./mklive/build-iso.sh
+#    → build/bgos-live.iso  (~500-800 MB очаквано)
+
+# 4. Flash to USB (внимателно с /dev/sdX!)
+lsblk
+sudo dd if=build/bgos-live.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sync
+
+# 5. Boot USB на dev laptop (disposable target)
 ```
+
+### Известни рискове за утре (в приоритет)
+
+1. **Void `busybox` linking:** ако е dynamically linked → `initramfs/build.sh` копира glibc + ld-linux. Ако кобиерата не намери правилните пътища → initramfs boot-ва пък fail-ва с missing library. Debug flag: `bgos.debug=1` в Limine menu (влиза shell преди switch_root).
+
+2. **Void `limine` package layout:** предполагаме `/usr/share/limine/` съдържа `limine-bios.sys`, `limine-bios-cd.bin`, `limine-uefi-cd.bin`, `BOOTX64.EFI`. Ако пътищата са различни → `install-limine.sh` fail-ва с ясно съобщение.
+
+3. **initramfs kernel module resolving:** trябва modules.dep да съществува. `install-kernel.sh` вика `depmod` — да се провери.
+
+4. **`limine bios-install`:** hybrid MBR за USB boot; ако не работи автоматично → `sudo limine bios-install build/bgos-live.iso` ръчно след xorriso.
+
+5. **BIOS/UEFI boot на dev laptop:** disable Secure Boot преди boot тест (M5 не поддържа signed shim, planned post-alpha).
+
+### Q за утре (не блокиращи, но добре да имаме предвид)
+
+- Ако Void `limine` package пакетира различно (не в `/usr/share/limine/`) → инсталация от upstream tarball е fallback path
+- Persistence overlay опция (BGOS_PERSIST partition) — beta+ scope; не се пипа сега
+- След успешен boot: `docs/M5.md` acceptance criteria #7–#16 се валидират ръчно
+
+## Дневна равносметка (2026-09-30)
+
+Огромен ден:
+- ✅ Doc-lock на Generation System (safety rollback, btrfs default, phased A/B/C)
+- ✅ M3 code (Sway/Waybar stack, bgos user, tty1 launcher, virtio-input)
+- ⏸ M3 validation deferred to M5 metal (QEMU debug spiral не си струваше)
+- ✅ M4 postponed (post-M5) — временно pull-ваме от upstream Void repo
+- ✅ M5 code complete (initramfs + limine + build-iso + docs)
+- 🔜 M5.4/M5.5: bare-metal boot тест от USB → истинско valid ac­cep­tance
 
 ## Open TODOs (post-M3)
 

@@ -46,6 +46,7 @@ lvm2                   # LVM (optional install-time)
 
 # --- Boot integration ---
 limine                 # bootloader (BIOS + UEFI)
+busybox                # multi-call binary; използва се в mklive initramfs (M5)
 
 # --- Info ---
 fastfetch              # system info banner

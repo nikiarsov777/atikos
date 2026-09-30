@@ -28,6 +28,8 @@ Real-time минимална Linux дистрибуция за sysadmin & develo
 | Installer (TUI) | собствен `bgos-install` |
 | Installer (GUI) | Calamares (само в live ISO) |
 | ISO builder | форк на `void-mklive` |
+| Filesystem (default) | btrfs (subvolume layout за rollback) |
+| Rollback / generations | BGOS Generation System (виж `docs/GENERATIONS.md`) |
 
 ---
 
@@ -92,10 +94,11 @@ BGOS/
 | M3 | Sway + Waybar сесия работи | 1 wk |
 | M4 | XBPS форк + първи локален repo build | 2 wk |
 | M5 | Live ISO boot-ва в QEMU и на metal | 2 wk |
-| M6 | TUI installer (bgos-install) | 2 wk |
+| M6 | TUI installer (bgos-install) + Generation Phase A (btrfs layout, manifests) | 2 wk |
 | M7 | Calamares интеграция | 1 wk |
 | M8 | RT tuning + cyclictest бенчмарки < 1ms | 1 wk |
-| M9 | **Alpha release** | — |
+| M9 | **Alpha release** (ships Generation Phase A) | — |
+| M10 | Generation Phase B: `bgos-generation` CLI, rollback от bootloader, watchdog | 2 wk |
 
 ---
 

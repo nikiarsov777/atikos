@@ -30,4 +30,14 @@ Independent from git tag scheme.
 | (pre-alpha) | `v0.0.1-m1` | 2026-09-28 | RT kernel builds + boots in QEMU |
 | (pre-alpha) | `v0.0.2-m2` | 2026-09-28 | Minimal Void-based rootfs (328 MB), runit boots to shell in QEMU |
 | ... | ... | ... | ... |
-| `alpha-1` | TBD | TBD | М9 = bootable ISO + installer + RT tune |
+| `alpha-1` | TBD | TBD | М9 = bootable ISO + installer + RT tune + Generation Phase A |
+| `beta-1`  | TBD | TBD | Ships Generation Phase B (rollback от Limine, watchdog) |
+| `1.0.0`   | TBD | TBD | RT budgets met on Reference Desktop; Phase B stable |
+
+## Feature gates
+
+| Public release | Required |
+|---|---|
+| `alpha-N` | ISO boots on Reference Desktop, installer runs, Generation Phase A (btrfs layout + `manifest.json`), RT kernel with `PREEMPT_RT=y` |
+| `beta-N`  | Generation Phase B (bgos-generation CLI, Limine multi-entry rollback, boot-count auto-recovery, `bgos-upgrade` XBPS wrapper), soft-RT budgets on Reference Desktop |
+| `1.0.0`   | Phase B stable за 2+ месеца от beta, hard-RT stretch измерен на RT Reference |

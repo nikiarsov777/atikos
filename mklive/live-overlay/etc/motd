@@ -1,0 +1,13 @@
+
+  ╔════════════════════════════════════════════════════╗
+  ║  BGOS Live — BullGharOS running from ephemeral RAM  ║
+  ╠════════════════════════════════════════════════════╣
+  ║  User:     bgos (autologin on tty1)                ║
+  ║  Root:     su -                                    ║
+  ║  Install:  TBD (M6/M7 — Calamares)                 ║
+  ║  Docs:     https://github.com/anomalyco/opencode   ║
+  ╚════════════════════════════════════════════════════╝
+
+  ⚠  Changes are LOST on reboot (tmpfs overlay).
+  ⚠  Real install requires bgos-install (M6+).
+

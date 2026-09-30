@@ -80,8 +80,14 @@ docker run --rm --privileged \
     "
 
 # --- Phase 3: rebrand + BGOS overlays ---
-log "phase 3: BGOS rebrand"
-"$REPO_ROOT/rootfs/rebrand.sh" "$OUT"
+# Rootfs е root-owned след docker phases → rebrand.sh иска sudo за да
+# може да пише в /etc/passwd, /etc/sv/*, /etc/shadow.
+log "phase 3: BGOS rebrand (sudo)"
+if [ "$(id -u)" -eq 0 ]; then
+    "$REPO_ROOT/rootfs/rebrand.sh" "$OUT"
+else
+    sudo "$REPO_ROOT/rootfs/rebrand.sh" "$OUT"
+fi
 
 log "done. rootfs: $OUT"
 log "size: $(du -sh "$OUT" 2>/dev/null | cut -f1)"

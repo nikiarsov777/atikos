@@ -1,0 +1,133 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# BGOS live initramfs init — PID 1 в initramfs stage.
+#
+# Задача: намери squashfs rootfs на USB/CD, монтирай overlay,
+# switch_root към BGOS runit.
+#
+# Cmdline conventions (см. mklive/README.md):
+#   bgos.live=1                — влизаме в live mode
+#   root=live:LABEL=BGOS_LIVE  — къде да търсим squashfs
+#   bgos.debug=1               — busybox shell преди switch_root
+
+set -eu
+
+# ---------- Мини helpers ----------
+log()  { printf '[bgos-live] %s\n' "$*" > /dev/kmsg 2>/dev/null || printf '[bgos-live] %s\n' "$*"; }
+die()  { log "FATAL: $*"; log "dropping to emergency shell"; exec /bin/sh; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+cmdline_get() {
+    # $1 = ключ (напр. root), връща стойност или empty
+    for arg in $(cat /proc/cmdline 2>/dev/null); do
+        case "$arg" in
+            "$1"=*) printf '%s' "${arg#*=}"; return 0 ;;
+        esac
+    done
+    return 0
+}
+
+# ---------- Стъпка 1: базови mounts ----------
+mkdir -p /proc /sys /dev /run /newroot /live-source /live-lower /live-upper /live-work
+mount -t proc     proc     /proc
+mount -t sysfs    sysfs    /sys
+mount -t devtmpfs devtmpfs /dev
+
+log "BGOS live init starting"
+
+# ---------- Стъпка 2: зареди kernel modules ----------
+# Всичко което ни трябва трябва да е builtin в kernel-а (=y, не =m).
+# Ако нещо е module, го зареждаме тук от initramfs staged modules.
+if [ -d /lib/modules ]; then
+    for m in loop squashfs overlay isofs vfat usb_storage uas ehci_hcd xhci_pci ahci; do
+        modprobe "$m" 2>/dev/null || true
+    done
+fi
+
+# ---------- Стъпка 3: изчакай block devices да се появят ----------
+log "waiting for block devices..."
+i=0
+while [ $i -lt 30 ]; do
+    if [ -n "$(ls /sys/block/ 2>/dev/null)" ]; then
+        break
+    fi
+    sleep 0.5
+    i=$((i + 1))
+done
+# Give USB stack още 2 сек за enum
+sleep 2
+
+# ---------- Стъпка 4: намери source (по label) ----------
+ROOT_SPEC="$(cmdline_get root)"
+LABEL="${ROOT_SPEC#live:LABEL=}"
+[ "$LABEL" = "$ROOT_SPEC" ] && LABEL="BGOS_LIVE"   # default fallback
+log "searching for filesystem with label '$LABEL'"
+
+SOURCE_DEV=""
+# Try blkid (idealно от busybox); fallback ръчна енумерация
+if have blkid; then
+    SOURCE_DEV="$(blkid -L "$LABEL" 2>/dev/null || true)"
+fi
+if [ -z "$SOURCE_DEV" ]; then
+    # Manual: пробвай всички block devices за squashfs
+    for dev in /dev/sd* /dev/sr* /dev/vd* /dev/nvme*n1 /dev/mmcblk*; do
+        [ -b "$dev" ] || continue
+        if mount -o ro "$dev" /live-source 2>/dev/null; then
+            if [ -f /live-source/live/rootfs.squashfs ]; then
+                SOURCE_DEV="$dev"
+                log "found rootfs on $dev (manual scan)"
+                break
+            fi
+            umount /live-source
+        fi
+    done
+else
+    log "found source on $SOURCE_DEV (blkid)"
+    mount -o ro "$SOURCE_DEV" /live-source
+fi
+
+[ -n "$SOURCE_DEV" ] || die "no BGOS_LIVE source found"
+[ -f /live-source/live/rootfs.squashfs ] || die "missing /live/rootfs.squashfs on $SOURCE_DEV"
+
+# ---------- Стъпка 5: mount squashfs (lower) ----------
+log "mounting squashfs (ro)"
+mount -o ro,loop -t squashfs /live-source/live/rootfs.squashfs /live-lower \
+    || die "squashfs mount failed"
+
+# ---------- Стъпка 6: tmpfs overlay upper + work ----------
+log "mounting tmpfs overlay"
+mount -t tmpfs -o size=50%,mode=0755 tmpfs /live-upper
+mkdir -p /live-upper/upper /live-upper/work
+
+# ---------- Стъпка 7: overlayfs ----------
+log "mounting overlayfs → /newroot"
+mount -t overlay overlay \
+    -o "lowerdir=/live-lower,upperdir=/live-upper/upper,workdir=/live-upper/work" \
+    /newroot \
+    || die "overlay mount failed"
+
+# ---------- Стъпка 8: keep source & lower достъпни в new root ----------
+# Полезно за debug + за installer (Calamares чете от /live-source).
+mkdir -p /newroot/run/live
+mount --move /live-source /newroot/run/live/source 2>/dev/null || \
+    mount --bind /live-source /newroot/run/live/source
+
+# ---------- Стъпка 9: debug shell (opt-in) ----------
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        bgos.debug=1)
+            log "bgos.debug=1: entering shell before switch_root"
+            log "type 'exit' to continue"
+            /bin/sh
+            ;;
+    esac
+done
+
+# ---------- Стъпка 10: switch_root ----------
+log "switch_root → /newroot"
+umount /proc
+umount /sys
+umount /dev 2>/dev/null || true
+
+exec switch_root /newroot /sbin/runit-init \
+    || die "switch_root failed (missing /sbin/runit-init?)"

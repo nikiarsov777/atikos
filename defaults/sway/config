@@ -10,7 +10,10 @@ set $menu fuzzel
 set $lock swaylock -f -c 000000
 
 ### Font
-font pango:JetBrainsMono Nerd Font 10
+# JetBrains Mono не е достъпен като отделен Void пакет; използваме
+# generic monospace fallback. Symbols Nerd Font се използва от Waybar
+# за иконки. Ще преоценим при artwork/ работа.
+font pango:DejaVu Sans Mono 10
 
 ### Output (override per-host)
 output * bg #1a1a1a solid_color

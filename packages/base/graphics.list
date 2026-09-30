@@ -8,6 +8,9 @@ wayland-protocols
 wlroots                # compositor framework (Sway dep)
 xdg-desktop-portal-wlr # screen sharing / file picker for wlroots
 
+# --- Session bus / seat ---
+dbus                   # session + system bus (required by xdg-portal, mako)
+
 # --- Compositor + session ---
 sway                   # tiling compositor
 swaybg                 # wallpaper
@@ -15,7 +18,7 @@ swayidle               # idle handler
 swaylock               # screen lock
 
 # --- UX ---
-waybar                 # status bar
+Waybar                 # status bar (Void package name е CamelCase)
 foot                   # Wayland-native terminal
 fuzzel                 # launcher
 mako                   # notifications
@@ -30,5 +33,8 @@ libinput               # touchpad/mouse/keyboard
 libxkbcommon           # keyboard layouts
 
 # --- Fonts ---
-font-jetbrains-mono-ttf
-nerd-fonts-symbols-ttf # icons for waybar
+# JetBrains Mono НЕ съществува като отделен Void пакет; ships bundled в
+# nerd-fonts-ttf (~1GB), твърде тежко за M3 minimum. Използваме system
+# monospace fallback + добавяме символи за Waybar иконки.
+nerd-fonts-symbols-ttf # icons for Waybar (subpackage на nerd-fonts)
+dejavu-fonts-ttf       # generic mono + sans fallback (шрифт без иконки)
