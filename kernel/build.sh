@@ -112,8 +112,21 @@ log "make olddefconfig"
 make olddefconfig >/dev/null
 
 # --- Assertions ---
-REQUIRED="CONFIG_PREEMPT_RT=y CONFIG_HIGH_RES_TIMERS=y CONFIG_NO_HZ_FULL=y CONFIG_HZ_1000=y"
-FORBIDDEN="CONFIG_DEBUG_INFO CONFIG_FTRACE CONFIG_KASAN"
+REQUIRED="
+CONFIG_PREEMPT_RT=y
+CONFIG_HIGH_RES_TIMERS=y
+CONFIG_NO_HZ_FULL=y
+CONFIG_HZ_1000=y
+CONFIG_SQUASHFS=y
+CONFIG_OVERLAY_FS=y
+CONFIG_ISO9660_FS=y
+"
+
+FORBIDDEN="
+CONFIG_DEBUG_INFO
+CONFIG_FTRACE
+CONFIG_KASAN
+"
 
 fail=0
 for opt in $REQUIRED; do
@@ -130,6 +143,22 @@ for opt in $FORBIDDEN; do
 done
 [ "$fail" -eq 0 ] || { echo "config assertions failed" >&2; exit 1; }
 log "config assertions: OK"
+
+# --- Kernel release ---
+KERNEL_RELEASE="$(make -s kernelrelease)"
+EXPECTED_RELEASE="${KVER}-${RTVER}"
+
+log "kernelrelease: $KERNEL_RELEASE"
+
+case "$KERNEL_RELEASE" in
+    "${EXPECTED_RELEASE}"*)
+        ;;
+    *)
+        echo "unexpected kernelrelease: $KERNEL_RELEASE" >&2
+        echo "expected: ${EXPECTED_RELEASE}*" >&2
+        exit 1
+        ;;
+esac
 
 # --- Snapshot diff (audit, warn-only) ---
 if [ -f "$SNAPSHOT_FILE" ]; then

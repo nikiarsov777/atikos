@@ -1,33 +1,9 @@
 #!/bin/sh
-# SPDX-License-Identifier: MIT
-# bgos-tty1-launch — заобикаля login/PAM за tty1 autologin (M3 dev).
-#
-# Стандартният `agetty --autologin bgos` иска `/etc/pam.d/login` +
-# `nullok` за passwordless login. Минималният Void bootstrap няма
-# гарантирано работеща PAM login stack, така че използваме `setpriv`
-# (от util-linux, no PAM dep) за drop към bgos user.
-#
-# Installer в M6 ще инсталира правилен PAM base и този launcher ще
-# се замени с нормален `agetty --autologin`.
-
 set -eu
 
-BGOS_USER="${BGOS_USER:-bgos}"
-BGOS_UID="${BGOS_UID:-1000}"
-BGOS_GID="${BGOS_GID:-1000}"
-BGOS_HOME="${BGOS_HOME:-/home/${BGOS_USER}}"
-
 exec /usr/bin/setpriv \
-    --reuid="${BGOS_UID}" \
-    --regid="${BGOS_GID}" \
+    --reuid=1000 \
+    --regid=1000 \
     --init-groups \
-    --reset-env \
-    env \
-        HOME="${BGOS_HOME}" \
-        USER="${BGOS_USER}" \
-        LOGNAME="${BGOS_USER}" \
-        SHELL=/bin/bash \
-        TERM="${TERM:-linux}" \
-        PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
-        XDG_VTNR=1 \
     /bin/bash --login
+    

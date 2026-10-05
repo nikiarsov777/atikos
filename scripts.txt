@@ -2,5 +2,5 @@ sudo docker run --rm --privileged -v "$PWD/build/rootfs:/rootfs" ghcr.io/void-li
 ./mklive/build-iso.sh
 
 
-[build-iso] Next: sudo dd if=/home/niki/Projects/BGOS/build/bgos-live.iso of=/dev/sdX bs=4M status=progress conv=fsync
+[build-iso] Next: sudo dd if=/home/niki/Projects/BGOS/build/bgos-live.iso of=/dev/sda1 bs=4M status=progress conv=fsync
 [build-iso]       (замени /dev/sdX с твоята USB stick — ПРОВЕРИ 2 пъти)

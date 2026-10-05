@@ -10,6 +10,7 @@ runit-void             # Void runit integration (early boot scripts)
 base-files             # /etc/os-release skeleton (rebrand-ва се)
 glibc                  # C library (glibc build)
 bash                   # login shell + admin scripting
+shadow                 # user/password database + login tools
 coreutils              # ls, cp, mv, install, ...
 util-linux             # mount, umount, lsblk, blkid, agetty
 findutils              # find, xargs

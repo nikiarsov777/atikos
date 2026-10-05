@@ -1,11 +1,2 @@
 #!/bin/sh
-# SPDX-License-Identifier: MIT
-# BGOS: override за Void's agetty-tty1 run script.
-# Deterministic — не разчита на conf sourcing.
-# tty1 → bgos-tty1-launch (setpriv → bash --login → Sway).
-
-exec chpst -P /usr/bin/agetty \
-    -n \
-    -l /usr/local/sbin/bgos-tty1-launch \
-    --noclear \
-    tty1 linux
+exec agetty --noclear -n -l /usr/local/sbin/bgos-tty1-launch tty1 linux

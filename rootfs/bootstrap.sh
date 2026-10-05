@@ -3,91 +3,220 @@
 # rootfs/bootstrap.sh — build a BGOS rootfs from Void repo using XBPS.
 #
 # XBPS не е package в Debian, затова използваме официален Void контейнер
-# като host tool. Инсталираните пакети отиват в bind-mounted rootfs дир,
+# като host tool. Инсталираните пакети отиват в bind-mounted rootfs dir,
 # която после може да се tar-не или превърне в live squashfs.
 #
 # Usage:
 #   ./rootfs/bootstrap.sh [OUTPUT_DIR]
 #
 # Env:
-#   VOID_IMAGE       docker image (default: ghcr.io/void-linux/void-glibc:latest)
-#   VOID_REPO        XBPS repo URL (default: https://repo-default.voidlinux.org/current)
+#   VOID_IMAGE       Docker image
+#                    default: ghcr.io/void-linux/void-glibc:latest
+#   VOID_REPO        XBPS repo URL
+#                    default: https://repo-default.voidlinux.org/current
 #   INCLUDE_DESKTOP  ако е set → включва graphics.list
 #   INCLUDE_DEV      ако е set → включва dev.list
+#
+# Notes:
+#   - Това създава чист rootfs.
+#   - За повторяем build е препоръчително VOID_IMAGE да бъде pinned.
+#   - build/rootfs се преизгражда от нулата, ако FORCE_REBUILD=1.
+#   - XBPS package authenticity/integrity остава отговорност на Void XBPS.
 
 set -eu
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
 OUT="${1:-$REPO_ROOT/build/rootfs}"
+
 VOID_IMAGE="${VOID_IMAGE:-ghcr.io/void-linux/void-glibc:latest}"
 VOID_REPO="${VOID_REPO:-https://repo-default.voidlinux.org/current}"
+
+FORCE_REBUILD="${FORCE_REBUILD:-0}"
+
 PKG_DIR="$REPO_ROOT/packages/base"
 
-log() { printf '[bootstrap] %s\n' "$*"; }
+log() {
+    printf '[bootstrap] %s\n' "$*"
+}
 
-command -v docker >/dev/null || { echo "docker required" >&2; exit 1; }
-[ -d "$PKG_DIR" ]     || { echo "missing $PKG_DIR" >&2; exit 1; }
+die() {
+    printf '[bootstrap] ERROR: %s\n' "$*" >&2
+    exit 1
+}
+
+# ---------------------------------------------------------------------------
+# Preflight
+# ---------------------------------------------------------------------------
+
+command -v docker >/dev/null ||
+    die "docker required"
+
+[ -d "$PKG_DIR" ] ||
+    die "missing package directory: $PKG_DIR"
+
+[ -f "$PKG_DIR/bootstrap.list" ] ||
+    die "missing $PKG_DIR/bootstrap.list"
+
+[ -f "$PKG_DIR/runtime.list" ] ||
+    die "missing $PKG_DIR/runtime.list"
+
+if [ "$FORCE_REBUILD" = "1" ] && [ -d "$OUT" ]; then
+    log "FORCE_REBUILD=1 — removing existing rootfs: $OUT"
+    rm -rf "$OUT"
+fi
 
 mkdir -p "$OUT"
 
-# Резолвиране на package lists → плоски списъци
+# ---------------------------------------------------------------------------
+# Resolve package lists
+# ---------------------------------------------------------------------------
+
 resolve() {
     list="$1"
+
     [ -f "$list" ] || return 0
-    sed -E 's/#.*//; s/[[:space:]]+$//; /^$/d' "$list"
+
+    sed -E \
+        's/#.*//; s/[[:space:]]+$//; /^$/d' \
+        "$list"
 }
 
-BOOTSTRAP_PKGS=$(resolve "$PKG_DIR/bootstrap.list" | tr '\n' ' ')
-RUNTIME_PKGS=$(resolve "$PKG_DIR/runtime.list" | tr '\n' ' ')
+BOOTSTRAP_PKGS="$(resolve "$PKG_DIR/bootstrap.list" | tr '\n' ' ')"
+RUNTIME_PKGS="$(resolve "$PKG_DIR/runtime.list" | tr '\n' ' ')"
+
 DESKTOP_PKGS=""
 DEV_PKGS=""
-[ -n "${INCLUDE_DESKTOP:-}" ] && DESKTOP_PKGS=$(resolve "$PKG_DIR/graphics.list" | tr '\n' ' ')
-[ -n "${INCLUDE_DEV:-}" ]     && DEV_PKGS=$(resolve "$PKG_DIR/dev.list" | tr '\n' ' ')
+
+if [ -n "${INCLUDE_DESKTOP:-}" ]; then
+    DESKTOP_PKGS="$(
+        resolve "$PKG_DIR/graphics.list" |
+        tr '\n' ' '
+    )"
+fi
+
+if [ -n "${INCLUDE_DEV:-}" ]; then
+    DEV_PKGS="$(
+        resolve "$PKG_DIR/dev.list" |
+        tr '\n' ' '
+    )"
+fi
+
+[ -n "$BOOTSTRAP_PKGS" ] ||
+    die "bootstrap package list is empty"
+
+[ -n "$RUNTIME_PKGS" ] ||
+    die "runtime package list is empty"
 
 log "output:   $OUT"
 log "image:    $VOID_IMAGE"
 log "repo:     $VOID_REPO"
-log "packages: bootstrap($(echo $BOOTSTRAP_PKGS | wc -w))  runtime($(echo $RUNTIME_PKGS | wc -w))  desktop($(echo $DESKTOP_PKGS | wc -w))  dev($(echo $DEV_PKGS | wc -w))"
 
-# --- Phase 1: bootstrap chroot ---
+log "packages:"
+log "  bootstrap: $(echo "$BOOTSTRAP_PKGS" | wc -w)"
+log "  runtime:   $(echo "$RUNTIME_PKGS" | wc -w)"
+log "  desktop:   $(echo "$DESKTOP_PKGS" | wc -w)"
+log "  dev:       $(echo "$DEV_PKGS" | wc -w)"
+
+# ---------------------------------------------------------------------------
+# Phase 1: bootstrap chroot
+# ---------------------------------------------------------------------------
+
 log "phase 1: XBPS bootstrap into $OUT"
+
 docker run --rm --privileged \
     -v "$OUT:/rootfs" \
     -e XBPS_ARCH=x86_64 \
+    -e VOID_REPO="$VOID_REPO" \
     "$VOID_IMAGE" \
     sh -c "
         set -eu
-        # Sync host XBPS metadata first
+
+        echo '[bootstrap/container] syncing XBPS metadata'
+
         xbps-install -S -y
-        # Pre-seed target keys so xbps doesn't prompt for pubkey import (non-TTY)
+
+        echo '[bootstrap/container] preparing target keys'
+
         mkdir -p /rootfs/var/db/xbps/keys
-        cp -n /var/db/xbps/keys/*.plist /rootfs/var/db/xbps/keys/ 2>/dev/null || true
-        xbps-install -Sy -R '$VOID_REPO' -r /rootfs $BOOTSTRAP_PKGS $RUNTIME_PKGS $DESKTOP_PKGS $DEV_PKGS
+
+        cp -n \
+            /var/db/xbps/keys/*.plist \
+            /rootfs/var/db/xbps/keys/ \
+            2>/dev/null || true
+
+        echo '[bootstrap/container] installing BGOS package set'
+
+        xbps-install \
+            -Sy \
+            -R \"\$VOID_REPO\" \
+            -r /rootfs \
+            $BOOTSTRAP_PKGS \
+            $RUNTIME_PKGS \
+            $DESKTOP_PKGS \
+            $DEV_PKGS
     "
 
-# --- Phase 2: strip bootstrap-only + trim ---
+# ---------------------------------------------------------------------------
+# Phase 2: strip bootstrap-only packages + trim
+# ---------------------------------------------------------------------------
+
 log "phase 2: strip bootstrap-only packages"
+
 docker run --rm --privileged \
     -v "$OUT:/rootfs" \
     "$VOID_IMAGE" \
-    sh -c "
+    sh -c '
         set -eu
-        xbps-remove -r /rootfs -R -y base-voidstrap 2>/dev/null || true
-        # Ръчна trim: docs/man (spare отпечатъка)
-        rm -rf /rootfs/usr/share/man /rootfs/usr/share/doc /rootfs/usr/share/info
-        # Cache cleanup
-        rm -rf /rootfs/var/cache/xbps
-    "
 
-# --- Phase 3: rebrand + BGOS overlays ---
-# Rootfs е root-owned след docker phases → rebrand.sh иска sudo за да
-# може да пише в /etc/passwd, /etc/sv/*, /etc/shadow.
-log "phase 3: BGOS rebrand (sudo)"
+        echo "[bootstrap/container] removing bootstrap-only packages"
+
+        xbps-remove \
+            -r \
+            /rootfs \
+            -R \
+            -y \
+            base-voidstrap \
+            2>/dev/null || true
+
+        echo "[bootstrap/container] trimming documentation"
+
+        rm -rf \
+            /rootfs/usr/share/man \
+            /rootfs/usr/share/doc \
+            /rootfs/usr/share/info
+
+        echo "[bootstrap/container] clearing XBPS cache"
+
+        rm -rf /rootfs/var/cache/xbps
+    '
+
+# ---------------------------------------------------------------------------
+# Phase 3: BGOS rebrand
+# ---------------------------------------------------------------------------
+
+log "phase 3: BGOS rebrand"
+
 if [ "$(id -u)" -eq 0 ]; then
     "$REPO_ROOT/rootfs/rebrand.sh" "$OUT"
 else
     sudo "$REPO_ROOT/rootfs/rebrand.sh" "$OUT"
 fi
 
-log "done. rootfs: $OUT"
-log "size: $(du -sh "$OUT" 2>/dev/null | cut -f1)"
+# ---------------------------------------------------------------------------
+# Phase 4: Build metadata
+# ---------------------------------------------------------------------------
+
+log "phase 4: build metadata"
+
+mkdir -p "$OUT/usr/share/bgos"
+
+{
+    printf 'VOID_IMAGE=%s\n' "$VOID_IMAGE"
+    printf 'VOID_REPO=%s\n' "$VOID_REPO"
+    printf 'INCLUDE_DESKTOP=%s\n' "${INCLUDE_DESKTOP:-0}"
+    printf 'INCLUDE_DEV=%s\n' "${INCLUDE_DEV:-0}"
+    printf 'BUILD_TIME=%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+} > "$OUT/usr/share/bgos/rootfs-build"
+
+log "rootfs bootstrap complete: $OUT"
