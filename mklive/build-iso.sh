@@ -1,4 +1,3 @@
-```sh
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 # mklive/build-iso.sh — BGOS Live ISO builder (orchestrator).
@@ -137,11 +136,11 @@ log "installing Limine"
     die "missing Limine UEFI image"
 
 # Limine configuration
-[ -f "$ISO_TREE/limine.conf" ] ||
-    die "missing $ISO_TREE/limine.conf"
+[ -f "$ISO_TREE/boot/limine/limine.conf" ] ||
+    die "missing $ISO_TREE/boot/limine/limine.conf"
 
 log "Limine configuration:"
-sed 's/^/[build-iso]   /' "$ISO_TREE/limine.conf"
+sed 's/^/[build-iso]   /' "$ISO_TREE/boot/limine/limine.conf"
 
 # --- 8. xorriso: hybrid BIOS + UEFI ISO ---
 log "generating ISO → $ISO_OUT"
@@ -159,9 +158,8 @@ xorriso -as mkisofs \
         -boot-load-size 4 \
         -boot-info-table \
     --efi-boot boot/limine/limine-uefi-cd.bin \
-        -efi-boot-part \
-        -efi-boot-image \
-        -protective-msdos-label \
+        -efi-boot-part --efi-boot-image \
+        --protective-msdos-label \
     "$ISO_TREE"
 
 [ -s "$ISO_OUT" ] ||
@@ -180,11 +178,10 @@ if command -v limine >/dev/null 2>&1; then
         log "warn: limine bios-install failed (не критично за CD boot)"
 
 elif [ -x "$ROOTFS/usr/bin/limine" ]; then
-    log "using limine from rootfs"
+    log "using limine from rootfs (host executable)"
 
-    $SUDO chroot "$ROOTFS" \
-        /usr/bin/limine bios-install /iso.tmp \
-        2>/dev/null || true
+    "$ROOTFS/usr/bin/limine" bios-install "$ISO_OUT" 2>/dev/null ||
+        log "warn: limine bios-install failed (not critical for CD boot)"
 fi
 
 log "DONE: $ISO_OUT ($(du -h "$ISO_OUT" | cut -f1))"
@@ -192,30 +189,3 @@ log ""
 log "Next:"
 log "  sudo dd if=$ISO_OUT of=/dev/sdX bs=4M status=progress conv=fsync"
 log "  (замени /dev/sdX с твоята USB stick — ПРОВЕРИ 2 пъти)"
-```
-
-После изпълни точно:
-
-```bash
-sh -n mklive/build-iso.sh
-```
-
-ако няма output:
-
-```bash
-./mklive/build-iso.sh
-```
-
-Ако спре на:
-
-```text
-ERROR: missing .../limine.conf
-```
-
-**не променяй нищо друго** — дай ми:
-
-```bash
-find mklive/limine -maxdepth 2 -type f -print
-```
-
-и ще оправим Limine config-а директно.

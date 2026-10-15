@@ -1,42 +1,108 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# mklive/initramfs/build.sh — сглобява BGOS live initramfs.
+#
+# Usage: ./mklive/initramfs/build.sh [ROOTFS] [OUT]
+#   ROOTFS: source rootfs (за busybox, kernel modules)  default: build/rootfs
+#   OUT:    output CPIO gz file                          default: build/initramfs.img
+#
+# Strategy: минимален busybox-based initramfs. Взима busybox от rootfs-а
+# (Void package `busybox`), + kernel modules за необходимите fs/hw.
+
+set -eu
+
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOTFS="${1:-$REPO_ROOT/build/rootfs}"
+OUT="${2:-$REPO_ROOT/build/initramfs.img}"
+STAGING="$(mktemp -d)"
+trap 'rm -rf "$STAGING"' EXIT
+
+log() { printf '[initramfs] %s\n' "$*"; }
+
+[ -d "$ROOTFS" ] || { echo "not a directory: $ROOTFS" >&2; exit 1; }
+
+# ---------- 1. Directory skeleton ----------
+log "creating staging tree: $STAGING"
+# POSIX sh: без brace expansion (dash не го поддържа); явно изброяване.
+for d in bin sbin etc proc sys dev run newroot \
+         live-source live-lower live-upper live-work \
+         lib lib64 usr/bin usr/sbin usr/lib usr/lib64; do
+    mkdir -p "$STAGING/$d"
+done
+
+# ---------- 2. Busybox (multi-call) ----------
+BB_SRC=""
+for cand in "$ROOTFS/usr/bin/busybox" "$ROOTFS/bin/busybox" "$ROOTFS/usr/sbin/busybox"; do
+    [ -x "$cand" ] && BB_SRC="$cand" && break
+done
+[ -n "$BB_SRC" ] || { echo "busybox not found in $ROOTFS (install 'busybox' package)" >&2; exit 1; }
+
+log "installing busybox from $BB_SRC"
+cp "$BB_SRC" "$STAGING/bin/busybox"
+
+# Applet symlinks (essential subset за live init)
+for applet in sh ls cat cp mv rm mkdir mount umount modprobe insmod \
+              blkid switch_root sleep printf grep sed awk cut tr \
+              mknod chroot exec test true false env dd findfs; do
+    ln -sf busybox "$STAGING/bin/$applet"
+done
+
+# ---------- 3. Dynamic libs busybox needs ----------
+# Void busybox е dynamically linked към glibc. Копираме ld-linux + libc.
+log "copying dynamic linker + libc"
+for lib in \
+    lib/ld-linux-x86-64.so.2 \
+    lib64/ld-linux-x86-64.so.2 \
+    usr/lib/libc.so.6 \
+    usr/lib64/libc.so.6 \
+    usr/lib/libresolv.so.2 \
+    usr/lib64/libresolv.so.2 \
+    usr/lib/libm.so.6 \
+    usr/lib64/libm.so.6; do
+    src="$ROOTFS/$lib"
+    if [ -e "$src" ]; then
+        # Resolve symlinks and copy real target
+        real="$(readlink -f "$src")"
+        dest_dir="$STAGING/$(dirname "$lib")"
+        mkdir -p "$dest_dir"
+        cp -a "$real" "$dest_dir/"
+        # Ако source-ът е symlink, копирай и него за да работи lookup-ът
+        if [ -L "$src" ]; then
+            cp -a "$src" "$dest_dir/"
+        fi
+    fi
+done
+
 # ---------- 4. Kernel modules ----------
 KMOD_DIR=""
 if [ -d "$ROOTFS/lib/modules" ]; then
     KMOD_DIR="$(find "$ROOTFS/lib/modules" -maxdepth 1 -mindepth 1 -type d | head -1)"
 fi
-
 if [ -n "$KMOD_DIR" ] && [ -d "$KMOD_DIR" ]; then
     KVER="$(basename "$KMOD_DIR")"
-
     log "including kernel modules from $KVER"
-
     mkdir -p "$STAGING/lib/modules/$KVER"
-
-    # Keep a small but complete safety net for modules that may be =m.
-    for subdir in \
-        kernel/fs \
-        kernel/drivers/block \
-        kernel/drivers/ata \
-        kernel/drivers/scsi \
-        kernel/drivers/usb \
-        kernel/drivers/virtio
-    do
+    # Копираме минимум: fs modules + USB + storage — всичко като =y би било по-добре,
+    # но държим safety net за случай че някой fragment мине на =m.
+    for subdir in kernel/fs kernel/drivers/usb kernel/drivers/block kernel/drivers/ata; do
         if [ -d "$KMOD_DIR/$subdir" ]; then
             mkdir -p "$STAGING/lib/modules/$KVER/$subdir"
-            cp -a "$KMOD_DIR/$subdir/." \
-                "$STAGING/lib/modules/$KVER/$subdir/" \
-                2>/dev/null || true
+            cp -a "$KMOD_DIR/$subdir/." "$STAGING/lib/modules/$KVER/$subdir/" 2>/dev/null || true
         fi
     done
-
-    # Module dependency metadata.
-    for f in \
-        modules.dep \
-        modules.alias \
-        modules.builtin \
-        modules.order \
-        modules.symbols
-    do
-        [ -f "$KMOD_DIR/$f" ] &&
-            cp "$KMOD_DIR/$f" "$STAGING/lib/modules/$KVER/"
+    # modules.dep + friends
+    for f in modules.dep modules.alias modules.builtin modules.order modules.symbols; do
+        [ -f "$KMOD_DIR/$f" ] && cp "$KMOD_DIR/$f" "$STAGING/lib/modules/$KVER/"
     done
 fi
+
+# ---------- 5. Init script ----------
+log "installing /init"
+install -m 0755 "$REPO_ROOT/mklive/initramfs/init" "$STAGING/init"
+
+# ---------- 6. Пакетиране: cpio + gzip ----------
+log "packing → $OUT"
+mkdir -p "$(dirname "$OUT")"
+(cd "$STAGING" && find . -print0 | cpio --null -o --format=newc 2>/dev/null | gzip -9) > "$OUT"
+
+log "done: $OUT ($(du -h "$OUT" | cut -f1))"

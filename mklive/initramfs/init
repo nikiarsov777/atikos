@@ -164,7 +164,7 @@ mount -t overlay overlay \
     || die "overlay mount failed"
 
 # ---------- 8. Keep live media accessible ----------
-mkdir -p /newroot/run/live
+mkdir -p /newroot/run/live/source
 
 mount --move \
     /live-source \
@@ -185,7 +185,14 @@ for arg in $(cat /proc/cmdline); do
     esac
 done
 
-# ---------- 10. Switch to BGOS ----------
+# ---------- 10. Preserve pseudo-filesystems across switch_root ----------
+for fs in dev proc sys; do
+    mkdir -p "/newroot/$fs"
+    mount --move "/$fs" "/newroot/$fs" ||
+        die "could not move /$fs into new root"
+done
+
+# ---------- 11. Switch to BGOS ----------
 [ -x /newroot/sbin/runit-init ] ||
     die "/sbin/runit-init missing in new root"
 
