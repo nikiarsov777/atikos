@@ -32,6 +32,9 @@ DEV_MODE="${DEV_MODE:-0}"
         exit 1
     }
 
+# usermod/groupmod require an absolute path for their -R chroot option.
+ROOTFS="$(cd "$ROOTFS" && pwd -P)"
+
 log() {
     printf '[rebrand] %s\n' "$*"
 }
@@ -175,7 +178,20 @@ fi
 passwd -R "$(readlink -f "$ROOTFS")" -d bgos
 
 mkdir -p "$ROOTFS/home/bgos"
+install -Dm644 \
+    "$REPO_ROOT/defaults/sway/config" \
+    "$ROOTFS/home/bgos/.config/sway/config"
+install -Dm644 \
+    "$REPO_ROOT/defaults/waybar/config.jsonc" \
+    "$ROOTFS/home/bgos/.config/waybar/config.jsonc"
+install -Dm644 \
+    "$REPO_ROOT/defaults/waybar/style.css" \
+    "$ROOTFS/home/bgos/.config/waybar/style.css"
+install -Dm644 \
+    "$REPO_ROOT/defaults/foot/foot.ini" \
+    "$ROOTFS/home/bgos/.config/foot/foot.ini"
 chown 1000:1000 "$ROOTFS/home/bgos"
+chown -R 1000:1000 "$ROOTFS/home/bgos/.config"
 cat > "$ROOTFS/home/bgos/.profile" <<'EOF'
 export XDG_RUNTIME_DIR=/run/user/1000
 EOF
@@ -204,7 +220,8 @@ EOF
 # ---------------------------------------------------------------------------
 log "configuring tty1 autologin"
 
-# Enable seatd for the BGOS desktop session.
+# Enable seatd for the BGOS desktop session. The desktop user also needs the
+# video group because udev assigns primary DRM nodes (for example card0) to it.
 RUNSVDIR="$ROOTFS/etc/runit/runsvdir/default"
 [ -d "$RUNSVDIR" ] || die "runit default service directory missing: $RUNSVDIR"
 
@@ -214,7 +231,7 @@ else
     die "seatd service directory missing"
 fi
 
-usermod -R "$ROOTFS" -a -G _seatd bgos
+usermod -R "$ROOTFS" -a -G _seatd,video bgos
 
 rm -rf "$ROOTFS/etc/sv/agetty-tty1"
 

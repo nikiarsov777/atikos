@@ -1,20 +1,15 @@
 # BGOS — Current Status
 
-*Last updated: 2026-09-30 (M5 kickoff)*
+*Last updated: 2026-10-15 (M5.6 documentation pass)*
 
 ## Direction change (2026-09-30)
 
 - **M3 QEMU validation deferred** — Sway/Waybar код-complete, но QEMU virtio-gpu debug spiral не струва седмица. Real visual acceptance гейт се мести на M5 metal boot.
 - **M4 postponed** — Live ISO ще pull-ва от upstream Void repo pre-alpha. Own XBPS repo work се връща след M5 когато знаем реалния package set.
-- **M5 sub-phases:**
-  | Sub | Deliverable |
-  |---|---|
-  | M5.1 | Initramfs skeleton + kernel additions (`BLK_DEV_LOOP=y`, `ISO9660_FS=y`) |
-  | M5.2 | Squashfs pipeline + live overlay |
-  | M5.3 | Limine integration + hybrid BIOS/UEFI ISO |
-  | M5.4 | USB flash + BIOS boot on dev laptop |
-  | M5.5 | UEFI boot validation |
-  | M5.6 | Bug fixes + docs/M5.md finalise |
+- **M5 sub-phases:** M5.1–M5.3 code complete; M5.4 skipped by user decision;
+  M5.5 UEFI boot validated through runit stage 2; M5.6 fixes and documentation
+  recorded. Diagnostic OVMF boot now displays Sway and opens foot; verify
+  Waybar and repeat using a rebuilt rootfs/ISO.
 
 ## Progress
 
@@ -23,7 +18,7 @@
 | M0 | Repo scaffold, CLAUDE.md, LICENSE | — | ✅ |
 | M1 | RT kernel builds + boots в QEMU | `v0.0.1-m1` | ✅ |
 | M2 | Минимален rootfs, runit init, shell login | `v0.0.2-m2` | ✅ |
-| M3 | Sway + Waybar сесия работи | — | ✅ code / ⏸ validation deferred to M5 |
+| M3 | Sway + Waybar сесия работи | — | ✅ code / 🚧 diagnostic QEMU: Sway + foot pass; Waybar pending |
 | M4 | XBPS форк + локален repo build | — | postponed (post-M5) |
 | M5 | Live ISO (Limine) на bare-metal | — | 🚧 in progress |
 | M6 | TUI installer + Generation Phase A (btrfs layout + manifests) | — | pending |
@@ -49,7 +44,7 @@
   - `/etc/os-release`, `/etc/issue`, MOTD → BGOS
   - RT limits in `/etc/security/limits.d/rt.conf`
   - `bgos-rt-tune` installed in `/usr/local/sbin/`
-  - Sway/Waybar/foot defaults in `/etc/skel/.config/` (not tested yet)
+  - Sway and foot reached a visible session in diagnostic QEMU; Waybar is not verified yet
 - **Disk image:** `rootfs/mkimage.sh` builds raw ext4; `qemu-boot.sh` boots
 
 ## Repo layout
@@ -107,7 +102,7 @@ docs/
 ├── RELEASES.md
 └── STATUS.md                   this file
 
-mklive/                         empty (M5)
+mklive/                         live ISO builder, initramfs, Limine, overlay
 artwork/                        empty
 ```
 
@@ -142,61 +137,32 @@ Exit QEMU: `poweroff` inside guest, or `Ctrl-A x`.
 - **QEMU boot:** direct kernel + rootfs.img with `snapshot=on` (root-owned img)
 - **Tags:** `v0.<Y>.<Z>-m<N>` internal; `alpha-N`/`beta-N`/`1.0.0` public
 
-## Next session — Продължаваме M5.3 → M5.4 (ISO build → USB boot)
+## M5 validation snapshot — 2026-10-15
 
-### Къде сме спрели (2026-09-30 EOD)
+- The latest ISO is about 258 MB. xorriso reports BIOS and UEFI El Torito
+  entries and a hybrid system area.
+- Direct-kernel QEMU boot with the ISO attached found `/dev/sr0`, mounted the
+  SquashFS and overlay, switched root, and reached runit stage 2. This test
+  bypasses Limine and does not verify the desktop session.
+- QEMU's built-in Virtio GPU initialized, tty1 autologin worked, and Sway
+  rendered after the BGOS user was added to `video`. Foot opened after its
+  config was corrected. Waybar, `sv status`, and clean poweroff remain
+  unverified.
+- The full `mklive/build-iso.sh` orchestrator has not completed end-to-end in
+  this environment; the latest ISO was rebuilt from the existing staged tree
+  after the initramfs fixes.
+- M5.4 USB/BIOS validation is skipped by user decision. No USB device was
+  attached. OVMF loaded Limine; a temporary diagnostic ISO with serial logging
+  reached runit stage 2 and showed the BGOS tty1 shell. The unmodified entry
+  showed a black screen. In a diagnostic boot with the group and config fixes,
+  Sway rendered and foot opened; Waybar was not visible.
 
-Целият M5 code е написан:
-- `mklive/` дърво: `build-iso.sh`, `initramfs/{init,build.sh}`, `limine/{limine.conf,install-limine.sh}`, `live-overlay/`
-- Kernel fragments обновени: `BLK_DEV_LOOP=y`, `ISO9660_FS=y`, `JOLIET=y`, `ZISOFS=y`
-- `packages/base/runtime.list` + `busybox` (нужен за initramfs)
-- Docs: `docs/M5.md` пълен spec
+### Next action — verify Waybar on the rebuilt ISO
 
-**Последна грешка която удари:** `mklive/initramfs/build.sh` използваше bash brace expansion `{bin,sbin,...}` което dash не разбира → `mkdir -p` не създаваше директориите → `cp busybox` fail-ваше с "No such file or directory". **Fix е приложен** (явно изброяване на директории в for loop).
-
-**Междинно състояние на rootfs:**
-- Юзърът инсталира ръчно `busybox` в `build/rootfs/` през docker (Вариант A) — това вече е там
-- Rootfs има вече kernel installed + rebrand приложен (от предишни runs)
-- Затова `./mklive/build-iso.sh` при следващ run ще прескочи bootstrap и ще започне директно от Live overlay инжектирането
-
-### Първи команди утре
-
-```sh
-# 1. Rebuild kernel (заради новите storage fragments — LOOP=y, ISO9660=y)
-./kernel/build.sh -p qemu
-
-# 2. Reinstall kernel в rootfs (defrag след fragment update)
-sudo ./kernel/install-kernel.sh build/rootfs
-
-# 3. Build ISO
-./mklive/build-iso.sh
-#    → build/bgos-live.iso  (~500-800 MB очаквано)
-
-# 4. Flash to USB (внимателно с /dev/sdX!)
-lsblk
-sudo dd if=build/bgos-live.iso of=/dev/sdX bs=4M status=progress conv=fsync
-sync
-
-# 5. Boot USB на dev laptop (disposable target)
-```
-
-### Известни рискове за утре (в приоритет)
-
-1. **Void `busybox` linking:** ако е dynamically linked → `initramfs/build.sh` копира glibc + ld-linux. Ако кобиерата не намери правилните пътища → initramfs boot-ва пък fail-ва с missing library. Debug flag: `bgos.debug=1` в Limine menu (влиза shell преди switch_root).
-
-2. **Void `limine` package layout:** предполагаме `/usr/share/limine/` съдържа `limine-bios.sys`, `limine-bios-cd.bin`, `limine-uefi-cd.bin`, `BOOTX64.EFI`. Ако пътищата са различни → `install-limine.sh` fail-ва с ясно съобщение.
-
-3. **initramfs kernel module resolving:** trябва modules.dep да съществува. `install-kernel.sh` вика `depmod` — да се провери.
-
-4. **`limine bios-install`:** hybrid MBR за USB boot; ако не работи автоматично → `sudo limine bios-install build/bgos-live.iso` ръчно след xorriso.
-
-5. **BIOS/UEFI boot на dev laptop:** disable Secure Boot преди boot тест (M5 не поддържа signed shim, planned post-alpha).
-
-### Q за утре (не блокиращи, но добре да имаме предвид)
-
-- Ако Void `limine` package пакетира различно (не в `/usr/share/limine/`) → инсталация от upstream tarball е fallback path
-- Persistence overlay опция (BGOS_PERSIST partition) — beta+ scope; не се пипа сега
-- След успешен boot: `docs/M5.md` acceptance criteria #7–#16 се валидират ръчно
+The rebrand script now adds `bgos` to `video`, refreshes desktop defaults in an
+existing home, and uses the corrected Sway and foot configs. Rebuild/rebrand the
+rootfs and ISO, then confirm Waybar starts and repeat the visual check on that
+artifact. USB boot remains skipped by user decision.
 
 ## Дневна равносметка (2026-09-30)
 
