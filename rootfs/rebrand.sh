@@ -176,12 +176,45 @@ passwd -R "$(readlink -f "$ROOTFS")" -d bgos
 
 mkdir -p "$ROOTFS/home/bgos"
 chown 1000:1000 "$ROOTFS/home/bgos"
+cat > "$ROOTFS/home/bgos/.profile" <<'EOF'
+export XDG_RUNTIME_DIR=/run/user/1000
+EOF
+
+chown 1000:1000 "$ROOTFS/home/bgos/.profile"
+chmod 644 "$ROOTFS/home/bgos/.profile"
 chmod 755 "$ROOTFS/home/bgos"
+
+cat > "$ROOTFS/home/bgos/.bash_profile" <<'EOF'
+
+export XDG_RUNTIME_DIR=/run/user/1000
+export LIBSEAT_BACKEND=seatd
+
+if [ "$(tty 2>/dev/null)" = "/dev/tty1" ] &&
+   [ -z "${WAYLAND_DISPLAY:-}" ] &&
+   [ -z "${DISPLAY:-}" ]; then
+    env \
+        XDG_RUNTIME_DIR=/run/user/1000 \
+        LIBSEAT_BACKEND=seatd \
+        sway -d > "$HOME/.sway.log" 2>&1
+fi
+EOF
 
 # ---------------------------------------------------------------------------
 # TTY1 autologin
 # ---------------------------------------------------------------------------
 log "configuring tty1 autologin"
+
+# Enable seatd for the BGOS desktop session.
+RUNSVDIR="$ROOTFS/etc/runit/runsvdir/default"
+[ -d "$RUNSVDIR" ] || die "runit default service directory missing: $RUNSVDIR"
+
+if [ -d "$ROOTFS/etc/sv/seatd" ]; then
+    ln -snf /etc/sv/seatd "$RUNSVDIR/seatd"
+else
+    die "seatd service directory missing"
+fi
+
+usermod -R "$ROOTFS" -a -G _seatd bgos
 
 rm -rf "$ROOTFS/etc/sv/agetty-tty1"
 
@@ -189,6 +222,18 @@ mkdir -p "$ROOTFS/etc/sv/agetty-tty1"
 
 cat > "$ROOTFS/etc/sv/agetty-tty1/run" <<'EOF'
 #!/bin/sh
+
+# Wait until seatd is actually ready before allowing the desktop login.
+i=0
+while [ ! -S /run/seatd.sock ] && [ "$i" -lt 50 ]; do
+    sleep 0.1
+    i=$((i + 1))
+done
+
+mkdir -p /run/user/1000
+chown 1000:1000 /run/user/1000
+chmod 700 /run/user/1000
+
 exec agetty --noclear --autologin bgos tty1 linux
 EOF
 

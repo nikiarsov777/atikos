@@ -19,6 +19,7 @@ Real-time минимална Linux дистрибуция за sysadmin & develo
 | Compositor | Sway (wlroots) |
 | Status bar | Waybar |
 | Terminal | foot |
+| Browser | vimb |
 | Launcher | fuzzel |
 | Notifications | mako |
 | Sysinfo | Fastfetch |
@@ -91,7 +92,7 @@ BGOS/
 |---|---|---|
 | M1 | RT kernel builds + boots в QEMU | ✅ v0.0.1-m1 |
 | M2 | Минимален rootfs, runit init, tty login | ✅ v0.0.2-m2 |
-| M3 | Sway + Waybar сесия работи | 1 wk |
+| M3 | Sway + Waybar сесия + vimb browser integration | 1 wk |
 | M4 | XBPS форк + първи локален repo build | 2 wk |
 | M5 | Live ISO boot-ва в QEMU и на metal | 2 wk |
 | M6 | TUI installer (bgos-install) + Generation Phase A (btrfs layout, manifests) | 2 wk |

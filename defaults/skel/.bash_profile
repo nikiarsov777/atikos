@@ -23,6 +23,6 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] && [ "$(tty)" = "/dev/tty1" ]; then
     export XDG_CURRENT_DESKTOP=sway
     # libseat backend: force seatd (не логично да avala на builtin, което иска root)
     export LIBSEAT_BACKEND=seatd
-    # Sway debug log — за диагностика (М3 dev)
-    exec sway -d 2> "$HOME/.sway.log"
+    # Keep the login shell if Sway exits, and capture its diagnostics.
+    sway -d > "$HOME/.sway.log" 2>&1
 fi

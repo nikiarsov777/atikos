@@ -1,30 +1,41 @@
 #!/bin/bash
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOTFS="$REPO_ROOT/build/rootfs"
+FORCE_REBUILD="${FORCE_REBUILD:-0}"
+
+cd "$REPO_ROOT"
 
 log() {
     printf '[mkimage] %s\n' "$*"
 }
 
-set -eu
-# BGOS full M3 rebuild + boot pipeline.
-# Kernel rebuild е ЗАДЪЛЖИТЕЛЕН при промени в kernel/config/fragments/*.
-log "./kernel/build.sh -p qemu"
-./kernel/build.sh -p qemu
+# Set FORCE_REBUILD=1 to discard and recreate the existing rootfs.
+if [[ "$FORCE_REBUILD" == 1 && -e "$ROOTFS" ]]; then
+    log "removing existing rootfs: $ROOTFS"
+    sudo rm -rf -- "$ROOTFS"
+fi
 
-log "sudo rm -rf build/rootfs"
-sudo rm -rf build/rootfs
+log "building qemu kernel profile"
+"$REPO_ROOT/kernel/build.sh" -p qemu
 
-log "sudo INCLUDE_DESKTOP=1 ./rootfs/bootstrap.sh"
-sudo INCLUDE_DESKTOP=1 ./rootfs/bootstrap.sh
+if [[ ! -d "$ROOTFS" ]]; then
+    log "building desktop rootfs"
+    sudo env INCLUDE_DESKTOP=1 "$REPO_ROOT/rootfs/bootstrap.sh" "$ROOTFS"
+else
+    log "using existing rootfs: $ROOTFS (set FORCE_REBUILD=1 to recreate it)"
+fi
 
-log "sudo ./kernel/install-kernel.sh build/rootfs"
-sudo ./kernel/install-kernel.sh build/rootfs
+log "applying BGOS defaults and tty1 startup diagnostics"
+sudo "$REPO_ROOT/rootfs/rebrand.sh" "$ROOTFS"
 
-log "sudo ./rootfs/rebrand.sh build/rootfs"
-sudo ./rootfs/rebrand.sh build/rootfs
+log "installing kernel into rootfs"
+sudo "$REPO_ROOT/kernel/install-kernel.sh" "$ROOTFS"
 
-log "sudo ./rootfs/mkimage.sh"
-sudo ./rootfs/mkimage.sh
+log "building rootfs disk image"
+sudo "$REPO_ROOT/rootfs/mkimage.sh" "$ROOTFS"
 
-log "./rootfs/qemu-boot-gui.sh"
-./rootfs/qemu-boot-gui.sh
+log "booting graphical qemu"
+"$REPO_ROOT/rootfs/qemu-boot-gui.sh"
 

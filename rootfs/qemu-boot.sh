@@ -16,8 +16,13 @@ IMG="$REPO_ROOT/build/rootfs.img"
 [ -f "$IMG" ]  || { echo "rootfs image not built: $IMG (run mkimage.sh)" >&2; exit 1; }
 
 exec qemu-system-x86_64 \
-    -m 1G -smp 2 -cpu host -enable-kvm \
+    -enable-kvm \
+    -m 1G \
+    -smp 2 \
+    -cpu host \
     -kernel "$KIMG" \
     -drive file="$IMG",format=raw,if=virtio,snapshot=on \
-    -append "root=/dev/vda rw console=ttyS0 preempt=full rootwait" \
-    -nographic -no-reboot
+    -append "root=/dev/vda rw rootwait preempt=full console=ttyS0 init=/bin/sh" \
+    -serial mon:stdio \
+    -display none \
+    -no-reboot

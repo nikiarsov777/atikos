@@ -27,6 +27,8 @@ which                  # POSIX which
 eudev                  # udev fork (Void default) — device management
 kmod                   # modprobe, lsmod, insmod
 kbd                    # loadkeys, setfont, chvt
+libseat                # libseat
+
 
 # --- Session / seat ---
 seatd                  # non-root Wayland session; runit svc

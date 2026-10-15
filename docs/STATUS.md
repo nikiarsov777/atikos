@@ -220,6 +220,31 @@ sync
 - Brand identity: logo, wallpaper, boot splash
 - Nerd Font packaging licensing check
 
+## BGOS engineering backlog
+
+Only guidance that fits BGOS's Linux/Void desktop distribution scope is
+included here. Embedded RTOS targets, a custom kernel, and the NexusRT `nrt`
+SDK/CLI are outside this project's scope. These follow-up tasks do not change
+M5 acceptance criteria or claim the work is implemented.
+
+| When | Task | Concrete outcome |
+|---|---|---|
+| M3 follow-up / M5 desktop validation | Integrate `vimb` browser | Check Void package availability (or add a BGOS package template if needed), include it in the desktop package set, provide a usable default config/launcher, and verify it opens pages in the Sway session. |
+| M5.6 | Record boot/security assumptions | Document Secure Boot being off, debug-shell behavior, trust boundaries in the live boot path, and remaining boot risks in `docs/M5.md`. |
+| M6 | Installer failure and disk safety | Define supported targets and partitioning assumptions; validate inputs and destructive-operation guards; document failure/recovery behavior and test install paths on QEMU plus the reference machine. |
+| M6 / Generation A | Write down the install contract | Add an ADR for reference hardware, boot flow, partition/subvolume layout, kernel/initramfs placement, and acceptance criteria. Keep the manifest and rollback behavior consistent with `docs/GENERATIONS.md`. |
+| M8 | Make RT claims measurable | Record hardware, kernel/profile, CPU/firmware, workload, tool versions, and timing results for idle and loaded runs; distinguish observed maxima from WCET guarantees. |
+| M9 | Release security and provenance gate | Define artifact signing and verification, SBOM generation, build provenance, and a release threat model; do not claim secure/production/hard-RT status without the corresponding evidence. Secure Boot remains target-dependent. |
+| M10 / Generation B | Specify interrupted updates and recovery | Cover pre-transaction snapshots, failed boots, rollback, kernel/module retention, and interrupted package transactions with explicit tests and documented failure behavior. |
+| Post-alpha | Add a scoped security review | Review boot/debug access, privilege boundaries, external inputs, update trust, and optional network services; track findings and release-blocking decisions. |
+
+Cross-cutting rules to apply during those tasks: inspect existing code and
+build instructions first; preserve current interfaces and on-disk/boot
+contracts unless changes are explicit; state hardware/toolchain gaps; measure
+RT claims under recorded conditions; and report only checks that actually
+ran. These augment BGOS work practices and do not replace the BGOS architecture
+or roadmap in `CLAUDE.md`.
+
 ## Environment notes
 
 - Dev host: `niki` on Debian 6.18.10+deb14 (trixie/sid), gcc 15.2.0
