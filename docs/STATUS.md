@@ -164,6 +164,16 @@ existing home, and uses the corrected Sway and foot configs. Rebuild/rebrand the
 rootfs and ISO, then confirm Waybar starts and repeat the visual check on that
 artifact. USB boot remains skipped by user decision.
 
+Sway now starts Waybar explicitly from its autostart config and captures its
+output in `/home/bgos/.waybar.log`; the old `swaybar_command` delegation is
+removed. This still needs a rebuilt ISO and QEMU visual validation.
+
+The missing Waybar bar was traced to the configured PulseAudio module running
+without a PulseAudio server, causing repeated file-descriptor exhaustion.
+Desktop packages now include PulseAudio, ALSA PulseAudio compatibility, and
+`pavucontrol`; rebrand enables D-Bus and adds BGOS to `audio`. The Sway session
+will run inside `dbus-run-session`. Rebuild and validate this audio-enabled ISO.
+
 ## Дневна равносметка (2026-09-30)
 
 Огромен ден:

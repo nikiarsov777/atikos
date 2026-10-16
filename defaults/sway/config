@@ -76,11 +76,7 @@ exec swayidle -w \
         resume 'swaymsg "output * dpms on"' \
     before-sleep '$lock'
 
-### Bar
-bar {
-    swaybar_command waybar
-}
-
 ### Autostart
+exec waybar >> "$HOME/.waybar.log" 2>&1
 exec mako
 exec fastfetch

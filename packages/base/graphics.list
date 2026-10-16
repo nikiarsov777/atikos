@@ -10,6 +10,9 @@ xdg-desktop-portal-wlr # screen sharing / file picker for wlroots
 
 # --- Session bus / seat ---
 dbus                   # session + system bus (required by xdg-portal, mako)
+pulseaudio             # per-user audio server; autostarts for Pulse clients
+alsa-plugins-pulseaudio # route ALSA clients through PulseAudio
+pavucontrol             # PulseAudio volume control opened from Waybar
 
 # --- Compositor + session ---
 sway                   # tiling compositor

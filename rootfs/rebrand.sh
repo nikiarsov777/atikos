@@ -208,7 +208,7 @@ export LIBSEAT_BACKEND=seatd
 if [ "$(tty 2>/dev/null)" = "/dev/tty1" ] &&
    [ -z "${WAYLAND_DISPLAY:-}" ] &&
    [ -z "${DISPLAY:-}" ]; then
-    env \
+    dbus-run-session -- env \
         XDG_RUNTIME_DIR=/run/user/1000 \
         LIBSEAT_BACKEND=seatd \
         sway -d > "$HOME/.sway.log" 2>&1
@@ -220,10 +220,16 @@ EOF
 # ---------------------------------------------------------------------------
 log "configuring tty1 autologin"
 
-# Enable seatd for the BGOS desktop session. The desktop user also needs the
-# video group because udev assigns primary DRM nodes (for example card0) to it.
+# Enable D-Bus and seatd for the BGOS desktop session. The desktop user needs
+# video for DRM devices and audio for direct PulseAudio device access.
 RUNSVDIR="$ROOTFS/etc/runit/runsvdir/default"
 [ -d "$RUNSVDIR" ] || die "runit default service directory missing: $RUNSVDIR"
+
+if [ -d "$ROOTFS/etc/sv/dbus" ]; then
+    ln -snf /etc/sv/dbus "$RUNSVDIR/dbus"
+else
+    die "dbus service directory missing"
+fi
 
 if [ -d "$ROOTFS/etc/sv/seatd" ]; then
     ln -snf /etc/sv/seatd "$RUNSVDIR/seatd"
@@ -231,7 +237,7 @@ else
     die "seatd service directory missing"
 fi
 
-usermod -R "$ROOTFS" -a -G _seatd,video bgos
+usermod -R "$ROOTFS" -a -G _seatd,video,audio bgos
 
 rm -rf "$ROOTFS/etc/sv/agetty-tty1"
 
