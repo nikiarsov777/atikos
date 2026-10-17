@@ -195,6 +195,9 @@ OS/system details in interactive terminals. The config and logo are installed fo
 minimal-profile `dhcpcd` service in runit's default directory for boot-time
 network startup. Rebuild the rootfs/ISO to pick up these updates and confirm
 internet access on the target hardware.
+Sway uses a dark desktop wallpaper derived from `images/fastfetch-logo.png`,
+installed under `/usr/share/backgrounds/bgos/` and assigned with `output * bg`
+so it appears across workspaces and displays.
 Sway sets Adwaita as its Xcursor theme at size 24, and the desktop package set
 includes that theme. The login profile sets `WLR_NO_HARDWARE_CURSORS=1` to use
 a software cursor for QEMU graphics compatibility. Rebrand installs the login

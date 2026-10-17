@@ -134,6 +134,10 @@ install -Dm644 \
     "$REPO_ROOT/images/BGOS.png" \
     "$ROOTFS/usr/share/bgos/BGOS.png"
 
+install -Dm644 \
+    "$REPO_ROOT/images/fastfetch-wallpaper.png" \
+    "$ROOTFS/usr/share/backgrounds/bgos/fastfetch-wallpaper.png"
+
 # ---------------------------------------------------------------------------
 # Desktop defaults
 # ---------------------------------------------------------------------------
