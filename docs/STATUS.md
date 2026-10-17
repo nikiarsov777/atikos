@@ -1,6 +1,6 @@
 # BGOS — Current Status
 
-*Last updated: 2026-10-15 (M5.6 documentation pass)*
+*Last updated: 2026-10-16 (runtime tools and locale configuration)*
 
 ## Direction change (2026-09-30)
 
@@ -173,6 +173,40 @@ without a PulseAudio server, causing repeated file-descriptor exhaustion.
 Desktop packages now include PulseAudio, ALSA PulseAudio compatibility, and
 `pavucontrol`; rebrand enables D-Bus and adds BGOS to `audio`. The Sway session
 will run inside `dbus-run-session`. Rebuild and validate this audio-enabled ISO.
+
+The rootfs package lists now include `sudo`, `neovim`, and `glibc-locales` in
+the main runtime; `vimb` is in the desktop set and has a Sway shortcut
+(`Mod+Shift+B`). `fastfetch` remains the system-info command in place of
+`neofetch`. Bootstrap configures and generates `en_US.UTF-8`; rebrand adds
+`bgos` to `wheel` and grants NOPASSWD sudo for the ephemeral live profile.
+Rebuild the rootfs/ISO and verify locale, commands, browser, and bar in the guest.
+
+Desktop networking now uses NetworkManager with `network-manager-applet` in
+the Waybar tray. Rebrand enables its runit service, disables `dhcpcd` to avoid
+interface conflicts, and adds `bgos` to `network`. The minimal profile keeps
+`dhcpcd`. Common Wi-Fi adapter firmware is in the runtime package set. The
+applet is installed from the Void package repository; its current package is
+based on GNOME upstream 1.36.0 rather than pinning the older 1.34.0 tarball.
+
+Fastfetch now uses a custom colored ASCII `BGOS` logo from
+`defaults/fastfetch/logo.txt` and a config that prints the BGOS name and
+OS/system details in interactive terminals. The config and logo are installed for the live user and in
+`/etc/skel`. Rebrand explicitly enables NetworkManager or the
+minimal-profile `dhcpcd` service in runit's default directory for boot-time
+network startup. Rebuild the rootfs/ISO to pick up these updates and confirm
+internet access on the target hardware.
+Sway sets Adwaita as its Xcursor theme at size 24, and the desktop package set
+includes that theme. The login profile sets `WLR_NO_HARDWARE_CURSORS=1` to use
+a software cursor for QEMU graphics compatibility. Rebrand installs the login
+profile into the live `bgos` home as well as `/etc/skel`, so its cursor
+environment applies to the actual autologin session.
+The Waybar network module shows Wi-Fi/Ethernet state and opens `nmtui` on click.
+Desktop rootfs builds use a persistent local XBPS repository and `xbps-src`
+cache for the BGOS `nwg-drawer` package (upstream `v0.7.5`), rebuilding only
+when its recipe changes; Go build tools are not installed in the finished
+rootfs. Sway starts it resident in Sway launch mode, and
+Waybar opens it from a left-side app-grid button. `Mod+d` remains assigned to
+fuzzel. Rebuild the desktop rootfs/ISO and check the drawer in the guest.
 
 ## Дневна равносметка (2026-09-30)
 

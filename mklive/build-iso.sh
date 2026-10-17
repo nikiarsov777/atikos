@@ -46,9 +46,35 @@ fi
 # --- 1. Rootfs ---
 if [ ! -d "$ROOTFS" ]; then
     log "rootfs missing — пускам bootstrap с INCLUDE_DESKTOP=1"
-    INCLUDE_DESKTOP=1 "$REPO_ROOT/rootfs/bootstrap.sh"
+    INCLUDE_DESKTOP=1 "$REPO_ROOT/rootfs/bootstrap.sh" "$ROOTFS"
 else
     log "rootfs exists: $ROOTFS"
+fi
+
+# An old or incomplete rootfs directory can exist without the packages needed
+# by the live image. Initramfs requires BusyBox; refresh the package set before
+# building squashfs so we fail here, rather than producing a broken ISO.
+HAS_BUSYBOX=0
+for cand in "$ROOTFS/usr/bin/busybox" "$ROOTFS/bin/busybox" "$ROOTFS/usr/sbin/busybox"; do
+    if [ -x "$cand" ]; then
+        HAS_BUSYBOX=1
+        break
+    fi
+done
+
+if [ "$HAS_BUSYBOX" -eq 0 ]; then
+    log "rootfs is missing BusyBox — refreshing packages with INCLUDE_DESKTOP=1"
+    INCLUDE_DESKTOP=1 "$REPO_ROOT/rootfs/bootstrap.sh" "$ROOTFS"
+
+    HAS_BUSYBOX=0
+    for cand in "$ROOTFS/usr/bin/busybox" "$ROOTFS/bin/busybox" "$ROOTFS/usr/sbin/busybox"; do
+        if [ -x "$cand" ]; then
+            HAS_BUSYBOX=1
+            break
+        fi
+    done
+    [ "$HAS_BUSYBOX" -eq 1 ] ||
+        die "rootfs bootstrap finished but BusyBox is still missing; check packages/base/runtime.list and bootstrap output"
 fi
 
 # --- 2. Kernel ---

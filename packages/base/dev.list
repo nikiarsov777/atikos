@@ -3,7 +3,6 @@
 # Не част от minimum runtime.
 
 git
-vim
 curl
 wget
 tmux

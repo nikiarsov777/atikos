@@ -118,6 +118,19 @@ log "  runtime:   $(echo "$RUNTIME_PKGS" | wc -w)"
 log "  desktop:   $(echo "$DESKTOP_PKGS" | wc -w)"
 log "  dev:       $(echo "$DEV_PKGS" | wc -w)"
 
+# nwg-drawer is not in the official Void repositories yet. Build its BGOS
+# XBPS template into a persistent local repository. Its package archive and
+# the xbps-src/Go caches survive rootfs rebuilds.
+LOCAL_REPO="$REPO_ROOT/build/nwg-drawer-repo"
+mkdir -p "$REPO_ROOT/build" "$LOCAL_REPO"
+trap 'exit 1' HUP INT TERM
+
+if [ -n "${INCLUDE_DESKTOP:-}" ]; then
+    log "building BGOS-local nwg-drawer package"
+    VOID_IMAGE="$VOID_IMAGE" VOID_REPO="$VOID_REPO" \
+        sh "$REPO_ROOT/packages/build-nwg-drawer-repo.sh" "$LOCAL_REPO"
+fi
+
 # ---------------------------------------------------------------------------
 # Phase 1: bootstrap chroot
 # ---------------------------------------------------------------------------
@@ -126,8 +139,10 @@ log "phase 1: XBPS bootstrap into $OUT"
 
 docker run --rm --privileged \
     -v "$OUT:/rootfs" \
+    -v "$LOCAL_REPO:/bgos-nwg-drawer-repo:ro" \
     -e XBPS_ARCH=x86_64 \
     -e VOID_REPO="$VOID_REPO" \
+    -e INCLUDE_DESKTOP="${INCLUDE_DESKTOP:-}" \
     "$VOID_IMAGE" \
     sh -c "
         set -eu
@@ -147,14 +162,24 @@ docker run --rm --privileged \
 
         echo '[bootstrap/container] installing BGOS package set'
 
-        xbps-install \
-            -Sy \
-            -R \"\$VOID_REPO\" \
+        set -- -Sy -R \"\$VOID_REPO\"
+        if [ -n \"\$INCLUDE_DESKTOP\" ]; then
+            set -- \"\$@\" -R /bgos-nwg-drawer-repo
+        fi
+
+        xbps-install \"\$@\" \
             -r /rootfs \
             $BOOTSTRAP_PKGS \
             $RUNTIME_PKGS \
             $DESKTOP_PKGS \
             $DEV_PKGS
+
+        echo '[bootstrap/container] configuring en_US.UTF-8 locale'
+
+        mkdir -p /rootfs/etc/default
+        printf '%s\\n' 'en_US.UTF-8 UTF-8' > /rootfs/etc/default/libc-locales
+        printf '%s\\n' 'LANG=en_US.UTF-8' 'LC_COLLATE=C' > /rootfs/etc/locale.conf
+        xbps-reconfigure -r /rootfs -f glibc-locales
     "
 
 # ---------------------------------------------------------------------------

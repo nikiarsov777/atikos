@@ -130,6 +130,10 @@ install -Dm755 \
     "$REPO_ROOT/scripts/bgos-tty1-launch" \
     "$ROOTFS/usr/local/sbin/bgos-tty1-launch"
 
+install -Dm644 \
+    "$REPO_ROOT/images/BGOS.png" \
+    "$ROOTFS/usr/share/bgos/BGOS.png"
+
 # ---------------------------------------------------------------------------
 # Desktop defaults
 # ---------------------------------------------------------------------------
@@ -139,7 +143,8 @@ log "installing desktop skeleton"
 mkdir -p \
     "$ROOTFS/etc/skel/.config/sway" \
     "$ROOTFS/etc/skel/.config/waybar" \
-    "$ROOTFS/etc/skel/.config/foot"
+    "$ROOTFS/etc/skel/.config/foot" \
+    "$ROOTFS/etc/skel/.config/fastfetch"
 
 install -Dm644 \
     "$REPO_ROOT/defaults/sway/config" \
@@ -156,6 +161,18 @@ install -Dm644 \
 install -Dm644 \
     "$REPO_ROOT/defaults/foot/foot.ini" \
     "$ROOTFS/etc/skel/.config/foot/foot.ini"
+install -Dm644 \
+    "$REPO_ROOT/defaults/fastfetch/config.jsonc" \
+    "$ROOTFS/etc/skel/.config/fastfetch/config.jsonc"
+install -Dm644 \
+    "$REPO_ROOT/defaults/fastfetch/logo.txt" \
+    "$ROOTFS/etc/skel/.config/fastfetch/logo.txt"
+install -Dm644 \
+    "$REPO_ROOT/defaults/skel/.bashrc" \
+    "$ROOTFS/etc/skel/.bashrc"
+install -Dm644 \
+    "$REPO_ROOT/defaults/skel/.bash_profile" \
+    "$ROOTFS/etc/skel/.bash_profile"
 
 # ---------------------------------------------------------------------------
 # User
@@ -190,6 +207,18 @@ install -Dm644 \
 install -Dm644 \
     "$REPO_ROOT/defaults/foot/foot.ini" \
     "$ROOTFS/home/bgos/.config/foot/foot.ini"
+install -Dm644 \
+    "$REPO_ROOT/defaults/fastfetch/config.jsonc" \
+    "$ROOTFS/home/bgos/.config/fastfetch/config.jsonc"
+install -Dm644 \
+    "$REPO_ROOT/defaults/fastfetch/logo.txt" \
+    "$ROOTFS/home/bgos/.config/fastfetch/logo.txt"
+install -Dm644 \
+    "$REPO_ROOT/defaults/skel/.bashrc" \
+    "$ROOTFS/home/bgos/.bashrc"
+install -Dm644 \
+    "$REPO_ROOT/defaults/skel/.bash_profile" \
+    "$ROOTFS/home/bgos/.bash_profile"
 chown 1000:1000 "$ROOTFS/home/bgos"
 chown -R 1000:1000 "$ROOTFS/home/bgos/.config"
 cat > "$ROOTFS/home/bgos/.profile" <<'EOF'
@@ -199,21 +228,6 @@ EOF
 chown 1000:1000 "$ROOTFS/home/bgos/.profile"
 chmod 644 "$ROOTFS/home/bgos/.profile"
 chmod 755 "$ROOTFS/home/bgos"
-
-cat > "$ROOTFS/home/bgos/.bash_profile" <<'EOF'
-
-export XDG_RUNTIME_DIR=/run/user/1000
-export LIBSEAT_BACKEND=seatd
-
-if [ "$(tty 2>/dev/null)" = "/dev/tty1" ] &&
-   [ -z "${WAYLAND_DISPLAY:-}" ] &&
-   [ -z "${DISPLAY:-}" ]; then
-    dbus-run-session -- env \
-        XDG_RUNTIME_DIR=/run/user/1000 \
-        LIBSEAT_BACKEND=seatd \
-        sway -d > "$HOME/.sway.log" 2>&1
-fi
-EOF
 
 # ---------------------------------------------------------------------------
 # TTY1 autologin
@@ -237,7 +251,43 @@ else
     die "seatd service directory missing"
 fi
 
+# Start exactly one network manager automatically during runit boot.
+if [ -d "$ROOTFS/etc/sv/NetworkManager" ]; then
+    rm -f "$RUNSVDIR/dhcpcd" "$RUNSVDIR/wpa_supplicant"
+    ln -snf /etc/sv/NetworkManager "$RUNSVDIR/NetworkManager"
+    log "enabled NetworkManager; disabled competing dhcpcd/wpa_supplicant services"
+    if ! grep -q '^network:' "$ROOTFS/etc/group"; then
+        groupadd -R "$ROOTFS" network
+    fi
+    usermod -R "$ROOTFS" -a -G network bgos
+elif [ -d "$ROOTFS/etc/sv/dhcpcd" ]; then
+    rm -f "$RUNSVDIR/NetworkManager" "$RUNSVDIR/wpa_supplicant"
+    ln -snf /etc/sv/dhcpcd "$RUNSVDIR/dhcpcd"
+    log "enabled dhcpcd for automatic wired networking"
+else
+    die "no supported network service found in rootfs"
+fi
+
 usermod -R "$ROOTFS" -a -G _seatd,video,audio bgos
+if ! grep -q '^wheel:' "$ROOTFS/etc/group"; then
+    groupadd -R "$ROOTFS" wheel
+fi
+usermod -R "$ROOTFS" -a -G wheel bgos
+
+# Live media uses automatic login and an ephemeral root overlay. Allowing the
+# live user to administer that session without a password is intentional.
+mkdir -p "$ROOTFS/etc/sudoers.d"
+cat > "$ROOTFS/etc/sudoers.d/10-bgos-live" <<'EOF'
+bgos ALL=(ALL:ALL) NOPASSWD: ALL
+EOF
+chmod 440 "$ROOTFS/etc/sudoers.d/10-bgos-live"
+
+SUDOERS="$ROOTFS/etc/sudoers"
+[ -f "$SUDOERS" ] || : > "$SUDOERS"
+if ! grep -Eq '^[#@]includedir[[:space:]]+/etc/sudoers\.d([[:space:]]|$)' "$SUDOERS"; then
+    printf '\n@includedir /etc/sudoers.d\n' >> "$SUDOERS"
+fi
+chmod 440 "$SUDOERS"
 
 rm -rf "$ROOTFS/etc/sv/agetty-tty1"
 

@@ -7,6 +7,7 @@ set $mod Mod4
 ### Apps
 set $term foot
 set $menu fuzzel
+set $browser vimb
 set $lock swaylock -f -c 000000
 
 ### Font
@@ -19,6 +20,8 @@ font pango:DejaVu Sans Mono 10
 output * bg #1a1a1a solid_color
 
 ### Input
+seat * xcursor_theme Adwaita 24
+
 input "type:keyboard" {
     xkb_layout "us,bg"
     xkb_options "grp:alt_shift_toggle,caps:escape"
@@ -32,6 +35,7 @@ input "type:touchpad" {
 ### Keybindings
 bindsym $mod+Return exec $term
 bindsym $mod+d exec $menu
+bindsym $mod+Shift+b exec $browser
 bindsym $mod+Shift+q kill
 bindsym $mod+Shift+c reload
 bindsym $mod+Shift+e exec swaynag -t warning -m 'Exit BGOS session?' -B 'Yes' 'swaymsg exit'
@@ -77,6 +81,7 @@ exec swayidle -w \
     before-sleep '$lock'
 
 ### Autostart
+exec nwg-drawer -r -wm sway >> "$HOME/.nwg-drawer.log" 2>&1
 exec waybar >> "$HOME/.waybar.log" 2>&1
+exec nm-applet --indicator
 exec mako
-exec fastfetch

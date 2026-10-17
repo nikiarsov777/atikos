@@ -6,7 +6,8 @@ Service дефиниции за runit. Всяка папка съдържа `run
 ## Планирани services (M2)
 
 - `agetty-tty1..6` — TTY login
-- `dhcpcd` — network (по подразбиране активиран)
+- `dhcpcd` — network for minimal/headless images
+- `NetworkManager` — network management for desktop images; disables `dhcpcd`
 - `seatd` — seat management за Wayland (не-root Sway)
 - `dbus` — session bus
 - `udevd` — device management

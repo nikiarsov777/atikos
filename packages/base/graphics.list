@@ -10,6 +10,8 @@ xdg-desktop-portal-wlr # screen sharing / file picker for wlroots
 
 # --- Session bus / seat ---
 dbus                   # session + system bus (required by xdg-portal, mako)
+NetworkManager         # wired/Wi-Fi connection manager and nmcli/nmtui
+network-manager-applet # tray UI for NetworkManager (Void package)
 pulseaudio             # per-user audio server; autostarts for Pulse clients
 alsa-plugins-pulseaudio # route ALSA clients through PulseAudio
 pavucontrol             # PulseAudio volume control opened from Waybar
@@ -24,7 +26,9 @@ swaylock               # screen lock
 Waybar                 # status bar (Void package name е CamelCase)
 foot                   # Wayland-native terminal
 fuzzel                 # launcher
+nwg-drawer             # application grid (BGOS-local XBPS package)
 mako                   # notifications
+vimb                   # keyboard-driven browser
 
 # --- Mesa / DRM userspace ---
 mesa                   # OpenGL / Vulkan userspace
@@ -34,6 +38,7 @@ libdrm                 # DRM userspace lib
 # --- Input runtime ---
 libinput               # touchpad/mouse/keyboard
 libxkbcommon           # keyboard layouts
+adwaita-icon-theme     # Adwaita Xcursor theme for visible mouse pointer
 
 # --- Fonts ---
 # JetBrains Mono НЕ съществува като отделен Void пакет; ships bundled в

@@ -1,0 +1,6 @@
+$1BBBBB  GGGGG  OOOOO  SSSSS
+$1B   B  G      O   O  S
+$1BBBBB  G GGG  O   O  SSSSS
+$1B   B  G   G  O   O      S
+$1BBBBB  GGGGG  OOOOO  SSSSS
+

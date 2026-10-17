@@ -30,4 +30,12 @@ window#waybar {
     padding: 0 8px;
 }
 
+#custom-launcher {
+    padding: 0 10px;
+    color: #ffb454;
+}
+#custom-launcher:hover {
+    background: #2a2a2a;
+}
+
 #temperature.critical { color: #ff5555; }
