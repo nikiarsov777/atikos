@@ -370,22 +370,50 @@ install_user_and_host() {
     if [ "$USERNAME" != bgos ]; then
         run_logged chroot "$TARGET" usermod -l "$USERNAME" -d "/home/$USERNAME" -m bgos
     fi
-    printf '%s:%s\n' "$USERNAME" "$PASSWORD" |
-        chroot "$TARGET" chpasswd >>"$LOG" 2>&1 ||
-        die "Неуспешно задаване на паролата за $USERNAME."
-    unset PASSWORD
 
-    # Verify the hash actually landed. The live rootfs intentionally ships
-    # with `passwd -d bgos` (empty hash) so agetty --autologin can skip
-    # /bin/login. If chpasswd silently failed the empty hash would survive
-    # into the installed system, and with Void's default PAM stack
-    # (pam_unix nullok) that means login accepts just <Enter>.
+    # Generate the SHA-512 hash ourselves rather than relying on `chpasswd`
+    # inside the chroot. chpasswd consults /etc/login.defs ENCRYPT_METHOD
+    # and the available libcrypt backends — on a minimal Void rootfs this
+    # has silently produced an empty shadow entry, which combined with
+    # pam_unix nullok yields passwordless login. Doing the hash ourselves
+    # and injecting it via `usermod -p` is deterministic and auditable.
+    PW_HASH=""
+    if command -v openssl >/dev/null 2>&1; then
+        PW_HASH=$(printf '%s' "$PASSWORD" | openssl passwd -6 -stdin 2>>"$LOG") || PW_HASH=""
+    fi
+    if [ -z "$PW_HASH" ] && command -v python3 >/dev/null 2>&1; then
+        PW_HASH=$(PW="$PASSWORD" python3 -c '
+import crypt, os
+print(crypt.crypt(os.environ["PW"], crypt.mksalt(crypt.METHOD_SHA512)))
+' 2>>"$LOG") || PW_HASH=""
+    fi
+    case "$PW_HASH" in
+        '$6$'*) ;;
+        *) die "Не успях да генерирам SHA-512 password hash (нужен е openssl или python3 в Live-а)." ;;
+    esac
+
+    # usermod -p takes the already-crypted hash verbatim. No chpasswd,
+    # no login.defs lookup, no chroot libcrypt surprises.
+    run_logged chroot "$TARGET" usermod -p "$PW_HASH" "$USERNAME"
+    unset PASSWORD PW_HASH
+
+    # Guard: double-check /etc/shadow before we hand the system to the user.
     user_hash=$(chroot "$TARGET" getent shadow "$USERNAME" | cut -d: -f2)
     case "$user_hash" in
-        ''|'!'|'!!'|'*'|LK*|'!*')
-            die "След chpasswd акаунтът $USERNAME все още няма валиден password hash в /etc/shadow. Инсталаторът няма да продължи — иначе ще получиш passwordless login."
-            ;;
+        '$6$'*) ;;
+        *) die "След задаване на паролата акаунтът $USERNAME няма валиден SHA-512 hash в /etc/shadow (hash='$user_hash'). Инсталаторът спира, за да не ти даде passwordless login." ;;
     esac
+
+    # Pin the default encryption method so any future `passwd`, `chpasswd`
+    # or useradd inside the installed system also uses SHA-512.
+    login_defs="$TARGET/etc/login.defs"
+    if [ -f "$login_defs" ]; then
+        if grep -q '^[[:space:]]*ENCRYPT_METHOD' "$login_defs"; then
+            sed -i 's/^[[:space:]]*ENCRYPT_METHOD.*/ENCRYPT_METHOD SHA512/' "$login_defs"
+        else
+            printf '\nENCRYPT_METHOD SHA512\n' >> "$login_defs"
+        fi
+    fi
     # Belt and suspenders: strip pam_unix nullok so no future account
     # can slip through with an empty hash.
     for pam_file in "$TARGET/etc/pam.d/system-auth" "$TARGET/etc/pam.d/system-login"; do

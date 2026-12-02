@@ -43,6 +43,7 @@ iputils                # ping
 dhcpcd                 # default DHCP client
 linux-firmware-network # Wi-Fi firmware needed for common wireless adapters
 openssh                # ssh server + client (sysadmin baseline)
+openssl                # libcrypto + `openssl passwd -6` (installer hash gen)
 
 # --- Storage tools ---
 e2fsprogs              # mkfs.ext4, e2fsck
