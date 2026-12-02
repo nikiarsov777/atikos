@@ -26,7 +26,7 @@
         "format": "Install BGOS",
         "tooltip": true,
         "tooltip-format": "Start the BGOS operating system installer",
-        "on-click": "swaymsg exec 'foot --title=BGOS-Installer --hold sudo /usr/local/sbin/bgos-install'"
+        "on-click": "swaymsg exec 'foot --title=BGOS-Installer sudo /usr/local/sbin/bgos-install'"
     },
 
     "clock": {

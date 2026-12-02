@@ -55,6 +55,7 @@ newt                   # whiptail TUI used by bgos-install
 
 # --- Boot integration ---
 limine                 # bootloader (BIOS + UEFI)
+efibootmgr             # register BGOS in UEFI NVRAM for existing-partition installs
 busybox                # multi-call binary; използва се в mklive initramfs (M5)
 
 # --- Info ---

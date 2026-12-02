@@ -28,6 +28,11 @@ if [[ -n "${BGOS_INSTALL_TARGET:-}" && ! -e "$TARGET" ]]; then
 fi
 
 if [[ -b "$TARGET" ]]; then
+	if [[ ! -r "$TARGET" || ! -w "$TARGET" ]]; then
+		echo "[qemu] no read/write access to block target: $TARGET" >&2
+		echo "[qemu] unmount it on the host and grant this user access before starting QEMU" >&2
+		exit 1
+	fi
 	if lsblk -nrpo MOUNTPOINTS "$TARGET" 2>/dev/null | grep -q '[^[:space:]]'; then
 		echo "[qemu] target has mounted filesystems; unmount it before attaching: $TARGET" >&2
 		exit 1
@@ -37,6 +42,12 @@ elif [[ "$TARGET" == *.qcow2 ]]; then
 	TARGET_FORMAT=qcow2
 else
 	TARGET_FORMAT=raw
+fi
+
+if [[ -b "$TARGET" ]]; then
+	echo "[qemu] installer target: physical block device $TARGET"
+else
+	echo "[qemu] installer target: virtual disk file $TARGET (guest /dev/sda writes only to this file)"
 fi
 
 BOOT_ORDER=d

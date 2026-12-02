@@ -3,21 +3,34 @@
 ## Installation model
 
 `bgos-install` installs a persistent BGOS system from the running Live ISO to
-a separate USB or virtual disk. It copies the ISO's SquashFS rootfs offline;
+a selected internal, USB, or virtual disk. It copies the ISO's SquashFS rootfs offline;
 the installed system therefore has the same desktop package set as the ISO.
 Additional package selection is not offered in this offline flow.
 
-The installer creates a GPT disk with a BIOS boot partition, a 512 MiB EFI
-System Partition, and a Btrfs root partition. Btrfs subvolumes follow
-`docs/GENERATIONS.md`. Limine is installed for UEFI and BIOS/GPT. The installer
-sets locale, keyboard layout, time zone, hostname, username, and password;
-the installed user has password-protected sudo and a normal login prompt. The
-Live-only Waybar installer button and Sway shortcut are removed from the
-installed user's configuration and `/etc/skel`.
+The installer offers two target modes:
 
-The complete selected disk is erased. The installer hides disks with mounted
-partitions, presents device name/model/size, and requires both a confirmation
-dialog and typing the exact device path before writing.
+- **Whole disk:** creates a GPT disk with a BIOS boot partition, a 512 MiB EFI
+  System Partition, and a Btrfs root partition. The entire disk is erased.
+- **Existing partitions:** for UEFI systems, choose an existing FAT32 EFI
+  System Partition of at least 100 MiB and a root partition of at least 8 GiB
+  on the same disk. The installer checks that the EFI partition has enough
+  free space for the kernel and initramfs before formatting root.
+  Only the selected root partition is formatted as Btrfs. The EFI partition is
+  preserved and receives BGOS files under `EFI/BGOS`; other partitions are
+  left unchanged. This mode adds a BGOS UEFI boot entry and does not install
+  legacy BIOS boot code.
+
+Btrfs subvolumes follow `docs/GENERATIONS.md`. The installer sets locale,
+keyboard layout, time zone, hostname, username, and password; the installed
+user has password-protected sudo and a normal login prompt. The Live-only
+Waybar installer button and Sway shortcut are removed from the installed
+user's configuration and `/etc/skel`.
+
+The whole-disk mode erases the selected disk. The installer shows device and
+partition details and asks for explicit confirmation before formatting. It
+requires typing the exact device path. Existing-partition mode lists eligible
+EFI and root partitions, including mounted ones (which it unmounts only after
+the final confirmation), and asks the user to confirm the root partition path.
 
 Before it offers a target disk, it checks that the Live ISO contains the
 SquashFS, kernel, initramfs, and both Limine boot files. Installation errors
@@ -37,7 +50,9 @@ Build the ISO, then start QEMU:
 
 QEMU creates and keeps a 16 GiB virtual USB target at
 `build/qemu-install-target.qcow2`. Run `sudo /usr/local/sbin/bgos-install`
-inside the guest. The target image persists between QEMU runs.
+inside the guest. The target image persists between QEMU runs. In this default
+setup the guest's `/dev/sda` is this virtual image; installing there does not
+write to a physical USB drive attached to the host.
 
 Use this Live ISO workflow to exercise the installer. `run2.sh` boots the
 installed `rootfs.img` directly for desktop development; it does not mount a
@@ -62,8 +77,10 @@ host, give QEMU read/write access to its whole-device path, and run:
 BGOS_INSTALL_TARGET=/dev/disk/by-id/usb-YOUR_DEVICE ./qemu.sh
 ```
 
-The installer sees that USB device as a USB disk. Its contents are erased
-only after the in-guest confirmation steps. Do not use a partition path.
+QEMU prints whether it attached a virtual image or a physical block device and
+checks read/write access before launch. The installer sees the passed-through
+USB device as a disk. Its contents are erased only after the in-guest
+confirmation steps. Do not use a partition path.
 
 ## Boot path
 

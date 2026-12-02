@@ -77,6 +77,15 @@ if [ "$HAS_BUSYBOX" -eq 0 ]; then
         die "rootfs bootstrap finished but BusyBox is still missing; check packages/base/runtime.list and bootstrap output"
 fi
 
+# Existing-partition installs need efibootmgr in the Live environment to add
+# a UEFI entry without replacing another operating system's EFI fallback.
+if [ ! -x "$ROOTFS/usr/bin/efibootmgr" ]; then
+    log "rootfs is missing efibootmgr — refreshing package set with INCLUDE_DESKTOP=1"
+    INCLUDE_DESKTOP=1 "$REPO_ROOT/rootfs/bootstrap.sh" "$ROOTFS"
+    [ -x "$ROOTFS/usr/bin/efibootmgr" ] ||
+        die "rootfs bootstrap finished but efibootmgr is still missing"
+fi
+
 # --- 2. Kernel ---
 if [ ! -d "$ROOTFS/boot" ] ||
    ! ls "$ROOTFS/boot"/vmlinuz* >/dev/null 2>&1
@@ -99,10 +108,16 @@ $SUDO install -Dm644 "$REPO_ROOT/defaults/sway/config" \
     "$ROOTFS/home/bgos/.config/sway/config"
 $SUDO install -Dm644 "$REPO_ROOT/defaults/sway/config" \
     "$ROOTFS/etc/skel/.config/sway/config"
+$SUDO install -Dm644 "$REPO_ROOT/defaults/waybar/config.jsonc" \
+    "$ROOTFS/home/bgos/.config/waybar/config.jsonc"
+$SUDO install -Dm644 "$REPO_ROOT/defaults/waybar/config.jsonc" \
+    "$ROOTFS/etc/skel/.config/waybar/config.jsonc"
 $SUDO install -Dm644 "$REPO_ROOT/defaults/skel/.bash_profile" \
     "$ROOTFS/home/bgos/.bash_profile"
 $SUDO install -Dm644 "$REPO_ROOT/defaults/skel/.bash_profile" \
     "$ROOTFS/etc/skel/.bash_profile"
+$SUDO install -Dm755 "$REPO_ROOT/installer/bgos-install/bgos-install" \
+    "$ROOTFS/usr/local/sbin/bgos-install"
 $SUDO chown 1000:1000 \
     "$ROOTFS/home/bgos/.config/sway/config" \
     "$ROOTFS/home/bgos/.bash_profile"
