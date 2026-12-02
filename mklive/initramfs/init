@@ -115,6 +115,17 @@ case "$ROOT_SPEC" in
         [ -x /newroot/sbin/runit-init ] ||
             die "installed root has no /sbin/runit-init"
 
+        # Honor bgos.debug=1 on the installed-root path too, not just live.
+        for arg in $(cat /proc/cmdline); do
+            case "$arg" in
+                bgos.debug=1)
+                    log "bgos.debug=1: entering shell (installed root is at /newroot)"
+                    log "type 'exit' to continue to switch_root"
+                    /bin/sh
+                    ;;
+            esac
+        done
+
         for fs in dev proc sys; do
             mkdir -p "/newroot/$fs"
             mount --move "/$fs" "/newroot/$fs" ||

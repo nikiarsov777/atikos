@@ -4,7 +4,7 @@
 
 set -eu
 
-VERSION="0.2.3"
+VERSION="0.3.0"
 LOG=/tmp/bgos-install.log
 LIVE_SOURCE=/live/source
 SOURCE_ROOT=/tmp/bgos-install-source
@@ -22,6 +22,14 @@ ROOT_UUID=""
 ESP_UUID=""
 DISK_SIZE=""
 DISK_SERIAL=""
+INSTALL_MODE="whole-disk"
+EFI_PARTITION=""
+ROOT_PARTITION=""
+EFI_PARTNUM=""
+EFI_SIZE=""
+ROOT_SIZE=""
+EFI_PARTUUID=""
+ROOT_PARTUUID=""
 INSTALL_STAGE="preflight"
 FAILURE_DIALOG_SHOWN=0
 
@@ -48,6 +56,7 @@ info() {
 cleanup() {
     unset PASSWORD PASSWORD_CONFIRM 2>/dev/null || true
     for path in \
+        "$TOP/efi-space-check" \
         "$TARGET/dev/pts" "$TARGET/dev" "$TARGET/proc" "$TARGET/sys" \
         "$TARGET/boot" "$TARGET/home" "$TARGET/var/log" \
         "$TARGET/var/cache" "$TARGET/bgos" "$TARGET" "$TOP" "$SOURCE_ROOT"
@@ -73,7 +82,7 @@ on_exit() {
 
 require_root() {
     [ "$(id -u)" -eq 0 ] || die "Стартирай инсталатора с root права (sudo)."
-    for command in whiptail lsblk blockdev sfdisk mkfs.btrfs mkfs.vfat \
+    for command in whiptail lsblk findmnt blockdev sfdisk mkfs.btrfs mkfs.vfat \
                    btrfs blkid mount umount cp chroot limine; do
         command -v "$command" >/dev/null 2>&1 ||
             die "Липсва необходимата команда: $command"
@@ -101,9 +110,11 @@ ask_menu() {
 
 step_welcome() {
     whiptail --title "BGOS Installer $VERSION" --msgbox \
-"Инсталаторът ще копира BGOS от това Live ISO върху избрана флашка.
+"Инсталаторът ще копира BGOS от това Live ISO върху избран диск.
 
-Целият избран диск ще бъде изтрит. Увери се, че подаваш към QEMU отделна флашка или първо тествай с виртуалния USB диск.
+Можеш да изтриеш целия диск или да избереш съществуващи EFI и root дялове. При втория режим EFI дялът се запазва, избраният root дял се форматира, а останалите дялове не се променят.
+
+Увери се, че подаваш към QEMU правилния диск или първо тествай с виртуалния USB диск.
 
 Инсталацията е offline и включва текущата desktop система от ISO. Избор на допълнителни пакети още няма.
 
@@ -190,7 +201,7 @@ step_disk() {
 
     [ "$#" -gt 0 ] || die "Не намерих свободен диск с поне 8 GiB. Провери USB passthrough към QEMU."
     DISK=$(whiptail --title "Избор на целевия диск" --menu \
-        "Избери флашката. Дискове с монтирани дялове са скрити:" \
+        "Избери целия диск за автоматично разделяне. Дискове с монтирани дялове са скрити:" \
         18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
 
     DISK_SIZE=$(blockdev --getsize64 "$DISK")
@@ -210,11 +221,108 @@ confirmation=$(whiptail --title "Потвърди изтриването" --inpu
     [ "$confirmation" = "$DISK" ] || die "Потвърждението не съвпада. Дискът не е променен."
 }
 
+step_existing_partitions() {
+    [ -d /sys/firmware/efi ] ||
+        die "Инсталация върху съществуващи дялове изисква стартиране на Live USB в UEFI режим."
+    command -v efibootmgr >/dev/null 2>&1 ||
+        die "Липсва efibootmgr; не мога да добавя BGOS към UEFI boot менюто."
+
+    live_device=$(findmnt -rn -o SOURCE --target "$LIVE_SOURCE" 2>/dev/null | sed 's/\[.*$//')
+    [ -b "$live_device" ] || die "Не успях да установя Live ISO устройството."
+    live_parent=$(lsblk -dnro PKNAME "$live_device" 2>/dev/null)
+    if [ -n "$live_parent" ]; then
+        LIVE_DISK="/dev/$live_parent"
+    else
+        LIVE_DISK=$live_device
+    fi
+
+    set --
+    candidates=$(lsblk -rpn -o NAME,TYPE 2>/dev/null | awk '$2 == "part" { print $1 }')
+    for device in $candidates; do
+        [ -b "$device" ] || continue
+        [ "/dev/$(lsblk -dnro PKNAME "$device" 2>/dev/null)" != "$LIVE_DISK" ] || continue
+        [ "$(lsblk -dnro PARTTYPE "$device" 2>/dev/null | tr '[:upper:]' '[:lower:]')" = \
+          "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ] || continue
+        [ "$(lsblk -dnro FSTYPE "$device" 2>/dev/null)" = vfat ] || continue
+        [ "$(blockdev --getsize64 "$device" 2>/dev/null || echo 0)" -ge 104857600 ] || continue
+        description=$(lsblk -dnro SIZE,PARTLABEL "$device" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+        mounts=$(lsblk -nrpo MOUNTPOINTS "$device" | sed '/^[[:space:]]*$/d' | tr '\n' ',')
+        [ -z "$mounts" ] || description="$description — монтиран: $mounts (ще бъде демонтиран)"
+        set -- "$@" "$device" "EFI — $description"
+    done
+    [ "$#" -gt 0 ] || die "Не намерих EFI дял (FAT32, поне 100 MiB)."
+
+    EFI_PARTITION=$(whiptail --title "Избор на EFI дял" --menu \
+        "Избери съществуващ EFI System Partition (FAT32). Той няма да бъде форматиран; BGOS ще добави свои файлове." \
+        18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
+    EFI_SIZE=$(blockdev --getsize64 "$EFI_PARTITION")
+    EFI_PARTUUID=$(blkid -s PARTUUID -o value "$EFI_PARTITION")
+    parent=$(lsblk -dnro PKNAME "$EFI_PARTITION")
+    [ -n "$parent" ] || die "Не успях да установя диска на $EFI_PARTITION."
+    DISK="/dev/$parent"
+    DISK_SIZE=$(blockdev --getsize64 "$DISK")
+    DISK_SERIAL=$(lsblk -dn -o SERIAL "$DISK" | sed 's/[[:space:]]//g')
+    EFI_PARTNUM=$(lsblk -dnro PARTN "$EFI_PARTITION")
+    [ -n "$EFI_PARTNUM" ] || die "Не успях да прочета номера на EFI дяла."
+
+    set --
+    candidates=$(lsblk -rpn -o NAME,TYPE 2>/dev/null | awk '$2 == "part" { print $1 }')
+    for device in $candidates; do
+        [ -b "$device" ] || continue
+        [ "$device" != "$EFI_PARTITION" ] || continue
+        [ "$(lsblk -dnro PKNAME "$device" 2>/dev/null)" = "$parent" ] || continue
+        [ "$(lsblk -dnro PARTTYPE "$device" 2>/dev/null | tr '[:upper:]' '[:lower:]')" != \
+          "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ] || continue
+        [ "$(blockdev --getsize64 "$device" 2>/dev/null || echo 0)" -ge 8589934592 ] || continue
+        description=$(lsblk -dnro SIZE,FSTYPE,PARTLABEL "$device" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+        [ -n "$description" ] || description="неформатиран дял"
+        mounts=$(lsblk -nrpo MOUNTPOINTS "$device" | sed '/^[[:space:]]*$/d' | tr '\n' ',')
+        [ -z "$mounts" ] || description="$description — монтиран: $mounts (ще бъде демонтиран)"
+        set -- "$@" "$device" "$description — ще бъде форматиран като Btrfs"
+    done
+    [ "$#" -gt 0 ] || die "На същия диск няма дял с размер поне 8 GiB за BGOS."
+
+    ROOT_PARTITION=$(whiptail --title "Избор на root дял" --menu \
+        "Избери дял за BGOS. Само той ще бъде форматиран; останалите дялове ще останат непокътнати." \
+        18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
+    ROOT_SIZE=$(blockdev --getsize64 "$ROOT_PARTITION")
+    ROOT_PARTUUID=$(blkid -s PARTUUID -o value "$ROOT_PARTITION")
+    [ -n "$EFI_PARTUUID" ] && [ -n "$ROOT_PARTUUID" ] ||
+        die "Избраните дялове трябва да имат GPT partition UUID."
+    confirmation=$(whiptail --title "Потвърди форматирането" --inputbox \
+        "Ще форматирам $ROOT_PARTITION като Btrfs. EFI дялът $EFI_PARTITION няма да бъде форматиран. Въведи точно $ROOT_PARTITION, за да продължиш:" \
+        12 78 3>&1 1>&2 2>&3) || exit 0
+    [ "$confirmation" = "$ROOT_PARTITION" ] || die "Потвърждението не съвпада. Дяловете не са променени."
+}
+
+step_target() {
+    RESULT=$(whiptail --title "Режим на инсталация" --menu \
+        "Избери как да използваш диска:" 14 78 4 \
+        "whole-disk" "Изтрий целия диск и създай автоматично дялове" \
+        "existing-partitions" "Избери EFI и root дялове ръчно" 3>&1 1>&2 2>&3) || exit 0
+    INSTALL_MODE=$RESULT
+    case "$INSTALL_MODE" in
+        whole-disk) step_disk ;;
+        existing-partitions) step_existing_partitions ;;
+        *) die "Невалиден режим на инсталация." ;;
+    esac
+}
+
 partition_path() {
     case "$1" in
         *[0-9]) printf '%sp%s' "$1" "$2" ;;
         *)      printf '%s%s' "$1" "$2" ;;
     esac
+}
+
+unmount_partition() {
+    device=$1
+    mountpoints=$(lsblk -nrpo MOUNTPOINTS "$device" | sed '/^[[:space:]]*$/d')
+    [ -n "$mountpoints" ] || return 0
+    printf '%s\n' "$mountpoints" | while IFS= read -r mountpoint; do
+        [ -n "$mountpoint" ] || continue
+        run_logged umount "$mountpoint"
+    done
 }
 
 run_logged() {
@@ -225,7 +333,8 @@ run_logged() {
 install_locale() {
     printf '%s UTF-8\n' "$LOCALE" > "$TARGET/etc/default/libc-locales"
     printf 'LANG=%s\nLC_COLLATE=C\n' "$LOCALE" > "$TARGET/etc/locale.conf"
-    run_logged chroot "$TARGET" xbps-reconfigure -f glibc-locales
+    run_logged env LC_ALL=C I18NPATH=/usr/share/i18n \
+        chroot "$TARGET" xbps-reconfigure -f glibc-locales
 }
 
 install_keyboard() {
@@ -266,6 +375,24 @@ install_user_and_host() {
         die "Неуспешно задаване на паролата за $USERNAME."
     unset PASSWORD
 
+    # Verify the hash actually landed. The live rootfs intentionally ships
+    # with `passwd -d bgos` (empty hash) so agetty --autologin can skip
+    # /bin/login. If chpasswd silently failed the empty hash would survive
+    # into the installed system, and with Void's default PAM stack
+    # (pam_unix nullok) that means login accepts just <Enter>.
+    user_hash=$(chroot "$TARGET" getent shadow "$USERNAME" | cut -d: -f2)
+    case "$user_hash" in
+        ''|'!'|'!!'|'*'|LK*|'!*')
+            die "След chpasswd акаунтът $USERNAME все още няма валиден password hash в /etc/shadow. Инсталаторът няма да продължи — иначе ще получиш passwordless login."
+            ;;
+    esac
+    # Belt and suspenders: strip pam_unix nullok so no future account
+    # can slip through with an empty hash.
+    for pam_file in "$TARGET/etc/pam.d/system-auth" "$TARGET/etc/pam.d/system-login"; do
+        [ -f "$pam_file" ] || continue
+        sed -i 's/[[:space:]]nullok\b//g' "$pam_file"
+    done
+
     user_home="$TARGET/home/$USERNAME"
     [ -d "$user_home" ] || die "Липсва home директорията на $USERNAME."
     chown -R 1000:1000 "$user_home"
@@ -290,7 +417,13 @@ install_user_and_host() {
         sed -i '/bgos-install/d' "$sway_config"
     done
 
-    # Persistent installations use a normal password prompt instead of Live autologin.
+    # Persistent installations use a normal password prompt instead of Live
+    # autologin. Nuke the service dir first in case the live shipped the
+    # run script as a symlink or with surprising perms — that way we are
+    # guaranteed to start from a clean slate and never fall back to a
+    # lingering `--autologin bgos` from rootfs/rebrand.sh.
+    rm -rf "$TARGET/etc/sv/agetty-tty1"
+    mkdir -p "$TARGET/etc/sv/agetty-tty1"
     cat > "$TARGET/etc/sv/agetty-tty1/run" <<'EOF'
 #!/bin/sh
 
@@ -311,7 +444,6 @@ EOF
 
 install_system() {
     INSTALL_STAGE="повторна проверка на целевия диск"
-    disk_has_mounts "$DISK" && die "Дискът $DISK вече има монтирани дялове. Отказвам да го променя."
     [ -b "$DISK" ] || die "Целевият диск $DISK вече не е наличен."
     [ "$(blockdev --getsize64 "$DISK")" = "$DISK_SIZE" ] ||
         die "Размерът на $DISK се е променил след избора. Дискът не е променен."
@@ -320,13 +452,15 @@ install_system() {
         die "Серийният номер на $DISK се е променил след избора. Дискът не е променен."
     [ -r "$LIVE_SOURCE/live/rootfs.squashfs" ] || die "Live rootfs изчезна преди инсталацията."
 
-    p1=$(partition_path "$DISK" 1)
-    p2=$(partition_path "$DISK" 2)
-    p3=$(partition_path "$DISK" 3)
+    if [ "$INSTALL_MODE" = whole-disk ]; then
+        disk_has_mounts "$DISK" && die "Дискът $DISK вече има монтирани дялове. Отказвам да го променя."
+        p1=$(partition_path "$DISK" 1)
+        p2=$(partition_path "$DISK" 2)
+        p3=$(partition_path "$DISK" 3)
 
-    INSTALL_STAGE="създаване на GPT дялове върху $DISK"
-    info "Създавам GPT дялове на $DISK…"
-    sfdisk --wipe always --wipe-partitions always "$DISK" >>"$LOG" 2>&1 <<'EOF' || die "Неуспешно разделяне на $DISK."
+        INSTALL_STAGE="създаване на GPT дялове върху $DISK"
+        info "Създавам GPT дялове на $DISK…"
+        sfdisk --wipe always --wipe-partitions always "$DISK" >>"$LOG" 2>&1 <<'EOF' || die "Неуспешно разделяне на $DISK."
 label: gpt
 unit: sectors
 first-lba: 2048
@@ -335,14 +469,44 @@ first-lba: 2048
 3 : type=bc13c2ff-59e6-4262-a352-b275fd6f7172
 EOF
 
-    command -v udevadm >/dev/null 2>&1 && udevadm settle || true
-    sleep 2
-    [ -b "$p1" ] && [ -b "$p2" ] && [ -b "$p3" ] ||
-        die "Ядрото не откри очакваните дялове на $DISK."
+        command -v udevadm >/dev/null 2>&1 && udevadm settle || true
+        sleep 2
+        [ -b "$p1" ] && [ -b "$p2" ] && [ -b "$p3" ] ||
+            die "Ядрото не откри очакваните дялове на $DISK."
+    else
+        p2=$EFI_PARTITION
+        p3=$ROOT_PARTITION
+        INSTALL_STAGE="демонтиране на избраните дялове"
+        unmount_partition "$p2"
+        unmount_partition "$p3"
+        disk_has_mounts "$p2" && die "EFI дялът $p2 вече е монтиран."
+        disk_has_mounts "$p3" && die "Root дялът $p3 вече е монтиран."
+        [ -b "$p2" ] && [ -b "$p3" ] || die "Избран EFI или root дял вече не е наличен."
+        [ "$(blockdev --getsize64 "$p2")" = "$EFI_SIZE" ] || die "Размерът на EFI дяла се е променил."
+        [ "$(blockdev --getsize64 "$p3")" = "$ROOT_SIZE" ] || die "Размерът на root дяла се е променил."
+        [ "$(blkid -s PARTUUID -o value "$p2")" = "$EFI_PARTUUID" ] || die "EFI дялът се е променил след избора."
+        [ "$(blkid -s PARTUUID -o value "$p3")" = "$ROOT_PARTUUID" ] || die "Root дялът се е променил след избора."
+
+        INSTALL_STAGE="проверка на свободното място в EFI дяла"
+        efi_check="$TOP/efi-space-check"
+        mkdir -p "$efi_check"
+        run_logged mount -o ro "$p2" "$efi_check"
+        available_kb=$(df -Pk "$efi_check" | awk 'END { print $4 }')
+        required_bytes=$(($(wc -c < "$LIVE_SOURCE/boot/vmlinuz") + \
+            $(wc -c < "$LIVE_SOURCE/boot/initramfs") + 10485760))
+        run_logged umount "$efi_check"
+        rmdir "$efi_check"
+        [ $((available_kb * 1024)) -ge "$required_bytes" ] ||
+            die "В EFI дяла няма достатъчно свободно място за BGOS kernel и initramfs."
+    fi
 
     INSTALL_STAGE="форматиране на EFI и Btrfs дяловете"
-    info "Форматирам EFI и Btrfs дяловете…"
-    run_logged mkfs.vfat -F 32 -n BGOS_EFI "$p2"
+    if [ "$INSTALL_MODE" = whole-disk ]; then
+        info "Форматирам EFI и Btrfs дяловете…"
+        run_logged mkfs.vfat -F 32 -n BGOS_EFI "$p2"
+    else
+        info "Запазвам EFI дяла и форматирам избрания root дял…"
+    fi
     run_logged mkfs.btrfs -f -L BGOS_ROOT "$p3"
     ROOT_UUID=$(blkid -s UUID -o value "$p3")
     ESP_UUID=$(blkid -s UUID -o value "$p2")
@@ -399,13 +563,35 @@ EOF
     INSTALL_STAGE="инсталиране на kernel, initramfs и Limine"
     info "Инсталирам kernel, initramfs и Limine…"
     run_logged mount "$p2" "$TARGET/boot"
-    run_logged cp "$LIVE_SOURCE/boot/vmlinuz" "$TARGET/boot/vmlinuz"
-    run_logged cp "$LIVE_SOURCE/boot/initramfs" "$TARGET/boot/initramfs"
-    mkdir -p "$TARGET/boot/limine" "$TARGET/boot/EFI/BOOT"
-    cp "$LIVE_SOURCE/boot/limine/limine-bios.sys" "$TARGET/boot/limine/limine-bios.sys"
-    cp "$LIVE_SOURCE/EFI/BOOT/BOOTX64.EFI" "$TARGET/boot/EFI/BOOT/BOOTX64.EFI"
+    if [ "$INSTALL_MODE" = whole-disk ]; then
+        run_logged cp "$LIVE_SOURCE/boot/vmlinuz" "$TARGET/boot/vmlinuz"
+        run_logged cp "$LIVE_SOURCE/boot/initramfs" "$TARGET/boot/initramfs"
+        mkdir -p "$TARGET/boot/limine" "$TARGET/boot/EFI/BOOT"
+        cp "$LIVE_SOURCE/boot/limine/limine-bios.sys" "$TARGET/boot/limine/limine-bios.sys"
+        cp "$LIVE_SOURCE/EFI/BOOT/BOOTX64.EFI" "$TARGET/boot/EFI/BOOT/BOOTX64.EFI"
+        kernel_path="boot():/vmlinuz"
+        initramfs_path="boot():/initramfs"
+        manifest_kernel_path="/boot/vmlinuz"
+        manifest_initramfs_path="/boot/initramfs"
+        config_path="$TARGET/boot/limine/limine.conf"
+    else
+        mkdir -p "$TARGET/boot/EFI/BGOS"
+        run_logged cp "$LIVE_SOURCE/boot/vmlinuz" "$TARGET/boot/EFI/BGOS/vmlinuz"
+        run_logged cp "$LIVE_SOURCE/boot/initramfs" "$TARGET/boot/EFI/BGOS/initramfs"
+        cp "$LIVE_SOURCE/EFI/BOOT/BOOTX64.EFI" "$TARGET/boot/EFI/BGOS/BOOTX64.EFI"
+        kernel_path="boot():/EFI/BGOS/vmlinuz"
+        initramfs_path="boot():/EFI/BGOS/initramfs"
+        manifest_kernel_path="/boot/EFI/BGOS/vmlinuz"
+        manifest_initramfs_path="/boot/EFI/BGOS/initramfs"
+        config_path="$TARGET/boot/EFI/BGOS/limine.conf"
+    fi
 
-    cat > "$TARGET/boot/limine/limine.conf" <<EOF
+    # Three entries, mirroring the Live ISO: default is non-quiet so a
+    # fresh install on bare metal never fails silently (no console, no
+    # SysRq) — a cost of a few screens of kernel log beats an invisible
+    # panic. Verbose and initramfs-debug stay available for recovery.
+    base_cmdline="root=UUID=$ROOT_UUID rootfstype=btrfs rootflags=subvol=@ rw preempt=full"
+    cat > "$config_path" <<EOF
 timeout: 3
 default_entry: 1
 interface_branding: BGOS
@@ -413,15 +599,33 @@ verbose: no
 
 /BGOS
     protocol: linux
-    kernel_path: boot():/vmlinuz
-    module_path: boot():/initramfs
-    cmdline: root=UUID=$ROOT_UUID rootfstype=btrfs rootflags=subvol=@ rw quiet preempt=full loglevel=3
-EOF
-    cp "$TARGET/boot/limine/limine.conf" "$TARGET/boot/EFI/BOOT/limine.conf"
+    kernel_path: $kernel_path
+    module_path: $initramfs_path
+    cmdline: $base_cmdline loglevel=4
 
-    INSTALL_STAGE="инсталиране на Limine за BIOS/GPT"
-    info "Записвам Limine за BIOS/GPT…"
-    run_logged limine bios-install "$DISK" 1
+/BGOS (verbose)
+    protocol: linux
+    kernel_path: $kernel_path
+    module_path: $initramfs_path
+    cmdline: $base_cmdline loglevel=7 earlyprintk=efi,keep
+
+/BGOS (initramfs debug shell)
+    protocol: linux
+    kernel_path: $kernel_path
+    module_path: $initramfs_path
+    cmdline: $base_cmdline bgos.debug=1 loglevel=7
+EOF
+    if [ "$INSTALL_MODE" = whole-disk ]; then
+        cp "$config_path" "$TARGET/boot/EFI/BOOT/limine.conf"
+        INSTALL_STAGE="инсталиране на Limine за BIOS/GPT"
+        info "Записвам Limine за BIOS/GPT…"
+        # Install into the GPT embedding area. Limine rejects the dedicated
+        # BIOS partition when it detects any filesystem signature on it.
+        run_logged limine bios-install "$DISK"
+    else
+        run_logged efibootmgr -c -d "$DISK" -p "$EFI_PARTNUM" \
+            -L BGOS -l '\EFI\BGOS\BOOTX64.EFI'
+    fi
 
     INSTALL_STAGE="запис на Generation Phase A manifest"
     info "Създавам начално поколение BGOS…"
@@ -461,7 +665,7 @@ EOF
   "id": 1,
   "parent": null,
   "created_at": "$(date -u '+%Y-%m-%dT%H:%M:%SZ')",
-  "kernel": {"version": "$kernel_version", "package": "linux-bgos", "bzImage": "/boot/vmlinuz", "initramfs": "/boot/initramfs"},
+    "kernel": {"version": "$kernel_version", "package": "linux-bgos", "bzImage": "$manifest_kernel_path", "initramfs": "$manifest_initramfs_path"},
   "rootfs_subvol": "@",
   "packages": {
 $packages_json
@@ -480,9 +684,16 @@ EOF
 
 step_summary() {
     details=$(lsblk -dn -o NAME,MODEL,SIZE "$DISK" | sed 's/[[:space:]][[:space:]]*/ /g')
+    if [ "$INSTALL_MODE" = whole-disk ]; then
+        target_summary="ЦЕЛИЯТ ДИСК $DISK ($details) ще бъде изтрит и разделен наново."
+    else
+        target_summary="EFI: $EFI_PARTITION (ще бъде запазен)
+Root: $ROOT_PARTITION (ще бъде форматиран като Btrfs)
+Другите дялове на $DISK няма да бъдат променени."
+    fi
     whiptail --title "Потвърди инсталацията" --yesno \
 "Ще инсталирам BGOS desktop върху:
-$DISK ($details)
+$target_summary
 
 Език: $LOCALE
 Клавиатура: $KEYMAP
@@ -490,7 +701,7 @@ $DISK ($details)
 Hostname: $HOSTNAME
 Потребител: $USERNAME
 
-Всички данни на $DISK ще бъдат изтрити. Да започна ли?" 20 78 || exit 0
+Да започна ли?" 20 78 || exit 0
 }
 
 main() {
@@ -508,15 +719,22 @@ main() {
     step_timezone
     INSTALL_STAGE="настройка на потребител"
     step_account
-    INSTALL_STAGE="избор и потвърждение на целевия диск"
-    step_disk
+    INSTALL_STAGE="избор на режим и целеви дялове"
+    step_target
     step_summary
     INSTALL_STAGE="инсталиране върху $DISK"
     install_system
     cleanup
     trap - EXIT HUP INT TERM
+    if [ "$INSTALL_MODE" = existing-partitions ]; then
+        completion_target="root: $ROOT_PARTITION
+EFI: $EFI_PARTITION (запазен)"
+    else
+        completion_target="$DISK"
+    fi
     whiptail --title "Инсталацията завърши" --msgbox \
-"BGOS е инсталирана върху $DISK.
+"BGOS е инсталирана върху:
+$completion_target
 
 Можеш да затвориш QEMU и да стартираш от флашката. Първото стартиране показва login prompt; влез с $USERNAME и зададената парола." \
         13 76 || true
