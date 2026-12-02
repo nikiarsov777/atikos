@@ -130,6 +130,10 @@ install -Dm755 \
     "$REPO_ROOT/scripts/bgos-tty1-launch" \
     "$ROOTFS/usr/local/sbin/bgos-tty1-launch"
 
+install -Dm755 \
+    "$REPO_ROOT/installer/bgos-install/bgos-install" \
+    "$ROOTFS/usr/local/sbin/bgos-install"
+
 install -Dm644 \
     "$REPO_ROOT/images/BGOS.png" \
     "$ROOTFS/usr/share/bgos/BGOS.png"

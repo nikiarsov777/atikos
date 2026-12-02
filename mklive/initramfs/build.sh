@@ -84,7 +84,14 @@ if [ -n "$KMOD_DIR" ] && [ -d "$KMOD_DIR" ]; then
     mkdir -p "$STAGING/lib/modules/$KVER"
     # Копираме минимум: fs modules + USB + storage — всичко като =y би било по-добре,
     # но държим safety net за случай че някой fragment мине на =m.
-    for subdir in kernel/fs kernel/drivers/usb kernel/drivers/block kernel/drivers/ata; do
+    for subdir in \
+        kernel/fs \
+        kernel/drivers/usb \
+        kernel/drivers/block \
+        kernel/drivers/ata \
+        kernel/drivers/nvme \
+        kernel/drivers/virtio \
+        kernel/drivers/scsi; do
         if [ -d "$KMOD_DIR/$subdir" ]; then
             mkdir -p "$STAGING/lib/modules/$KVER/$subdir"
             cp -a "$KMOD_DIR/$subdir/." "$STAGING/lib/modules/$KVER/$subdir/" 2>/dev/null || true

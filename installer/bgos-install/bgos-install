@@ -1,65 +1,525 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# bgos-install — TUI installer за BGOS (skeleton, M6)
-#
-# Изисква: whiptail, parted, mkfs.*, xbps-install (chroot), limine
-#
-# Този файл е скелет. Пълна имплементация идва в M6.
+# bgos-install — offline BGOS installer (POSIX sh + whiptail)
 
 set -eu
 
-VERSION="0.0.1-skeleton"
+VERSION="0.2.3"
 LOG=/tmp/bgos-install.log
+LIVE_SOURCE=/live/source
+SOURCE_ROOT=/tmp/bgos-install-source
+TARGET=/tmp/bgos-install-target
+TOP=/tmp/bgos-install-top
+DISK=""
+LOCALE=""
+KEYMAP=""
+TIMEZONE=""
+HOSTNAME=""
+USERNAME=""
+PASSWORD=""
+PASSWORD_CONFIRM=""
+ROOT_UUID=""
+ESP_UUID=""
+DISK_SIZE=""
+DISK_SERIAL=""
+INSTALL_STAGE="preflight"
+FAILURE_DIALOG_SHOWN=0
 
-die()  { whiptail --title "ГРЕШКА" --msgbox "$1" 10 60; exit 1; }
-info() { whiptail --title "BGOS Installer" --msgbox "$1" 10 60; }
+log() {
+    printf '[bgos-install] %s\n' "$*" >> "$LOG" 2>/dev/null || true
+}
+
+die() {
+    FAILURE_DIALOG_SHOWN=1
+    log "ERROR: $1"
+    if command -v whiptail >/dev/null 2>&1; then
+        whiptail --title "ГРЕШКА" --msgbox "$1\n\nЛог: $LOG" 12 76 || true
+    else
+        printf '[bgos-install] ERROR: %s\n' "$1" >&2
+    fi
+    exit 1
+}
+
+info() {
+    log "$1"
+    whiptail --title "BGOS Installer $VERSION" --infobox "$1" 8 72
+}
+
+cleanup() {
+    unset PASSWORD PASSWORD_CONFIRM 2>/dev/null || true
+    for path in \
+        "$TARGET/dev/pts" "$TARGET/dev" "$TARGET/proc" "$TARGET/sys" \
+        "$TARGET/boot" "$TARGET/home" "$TARGET/var/log" \
+        "$TARGET/var/cache" "$TARGET/bgos" "$TARGET" "$TOP" "$SOURCE_ROOT"
+    do
+        umount "$path" >/dev/null 2>&1 || true
+    done
+}
+
+on_exit() {
+    status=$?
+    cleanup
+    if [ "$status" -ne 0 ] && [ "$FAILURE_DIALOG_SHOWN" -eq 0 ]; then
+        message="Инсталацията прекъсна по време на: $INSTALL_STAGE (код $status).\n\nПровери лога: $LOG"
+        log "ERROR: aborted during $INSTALL_STAGE (exit $status)"
+        if command -v whiptail >/dev/null 2>&1; then
+            whiptail --title "Инсталацията прекъсна" --msgbox "$message" 12 76 || true
+        else
+            printf '[bgos-install] ERROR: %s\n' "$message" >&2
+        fi
+    fi
+    return "$status"
+}
 
 require_root() {
-    [ "$(id -u)" -eq 0 ] || die "Installer-ът изисква root."
+    [ "$(id -u)" -eq 0 ] || die "Стартирай инсталатора с root права (sudo)."
+    for command in whiptail lsblk blockdev sfdisk mkfs.btrfs mkfs.vfat \
+                   btrfs blkid mount umount cp chroot limine; do
+        command -v "$command" >/dev/null 2>&1 ||
+            die "Липсва необходимата команда: $command"
+    done
+    [ -r "$LIVE_SOURCE/live/rootfs.squashfs" ] ||
+        die "Не е намерен BGOS Live ISO в $LIVE_SOURCE. Стартирай инсталатора от BGOS Live."
+    [ -s "$LIVE_SOURCE/boot/vmlinuz" ] || die "В Live ISO липсва kernel: /boot/vmlinuz."
+    [ -s "$LIVE_SOURCE/boot/initramfs" ] || die "В Live ISO липсва initramfs: /boot/initramfs."
+    [ -s "$LIVE_SOURCE/boot/limine/limine-bios.sys" ] || die "В Live ISO липсва Limine BIOS stage 2."
+    [ -s "$LIVE_SOURCE/EFI/BOOT/BOOTX64.EFI" ] || die "В Live ISO липсва Limine UEFI boot файл."
+    [ -f "/usr/share/zoneinfo/Europe/Sofia" ] ||
+        die "Липсва базата с часови зони (tzdata)."
+}
+
+ask_menu() {
+    title=$1
+    prompt=$2
+    height=$3
+    width=$4
+    menu_height=$5
+    shift 5
+    RESULT=$(whiptail --title "$title" --menu "$prompt" \
+        "$height" "$width" "$menu_height" "$@" 3>&1 1>&2 2>&3) || exit 0
 }
 
 step_welcome() {
-    whiptail --title "BGOS $VERSION" --msgbox \
-"Добре дошъл в BGOS installer.
+    whiptail --title "BGOS Installer $VERSION" --msgbox \
+"Инсталаторът ще копира BGOS от това Live ISO върху избрана флашка.
 
-Ще преминем през:
-  1. Locale / keymap
-  2. Disk partitioning
-  3. User account
-  4. RT profile
-  5. Bootloader (Limine)
+Целият избран диск ще бъде изтрит. Увери се, че подаваш към QEMU отделна флашка или първо тествай с виртуалния USB диск.
 
-Log: $LOG" 15 65
+Инсталацията е offline и включва текущата desktop система от ISO. Избор на допълнителни пакети още няма.
+
+Лог: $LOG" 17 78 || exit 0
 }
 
-step_locale()  { : "TODO: locale/keymap избор"; }
-step_disk()    { : "TODO: guided/manual partitioning"; }
-step_user()    { : "TODO: hostname/user/sudo"; }
+step_locale() {
+    ask_menu "Език и locale" \
+        "Избери системния език:" 14 70 4 \
+        "bg_BG.UTF-8" "Български" \
+        "en_US.UTF-8" "English (US)" \
+        "en_GB.UTF-8" "English (UK)"
+    LOCALE=$RESULT
 
-step_rt_profile() {
-    PROFILE=$(whiptail --title "RT Profile" --menu \
-"Избери latency профил:" 18 70 4 \
-    "desktop"     "Soft-RT, всички cores available" \
-    "workstation" "1 изолиран core за RT workloads" \
-    "hard-rt"     "Aggressive: isolcpus, nohz_full, rcu_nocbs" \
-    "server"      "Headless, без GUI" \
-    3>&1 1>&2 2>&3) || die "Отказано."
-    echo "$PROFILE" > /tmp/bgos-rt-profile
+    ask_menu "Клавиатура" \
+        "Избери клавиатурната подредба:" 16 70 6 \
+        "us" "English (US)" \
+        "bg-phonetic" "Български — фонетична" \
+        "bg-bds" "Български — БДС" \
+        "de" "Deutsch" \
+        "fr" "Français"
+    KEYMAP=$RESULT
 }
 
-step_bootloader() { : "TODO: Limine install (BIOS+UEFI)"; }
-step_finish()     { info "Инсталацията завърши. Рестартирай."; }
+step_timezone() {
+    ask_menu "Часова зона" \
+        "Избери часовата зона:" 20 72 10 \
+        "Europe/Sofia" "България" \
+        "Europe/London" "Обединено кралство" \
+        "Europe/Berlin" "Централна Европа" \
+        "Europe/Helsinki" "Финландия" \
+        "Europe/Istanbul" "Турция" \
+        "UTC" "UTC"
+    TIMEZONE=$RESULT
+}
+
+step_account() {
+    HOSTNAME=$(whiptail --title "Име на системата" --inputbox \
+        "Име на компютъра (hostname):" 10 64 "bgos" 3>&1 1>&2 2>&3) || exit 0
+    case "$HOSTNAME" in
+        ''|*[!a-zA-Z0-9-]*|-*|*-)
+            die "Невалиден hostname. Използвай букви, цифри и тире; без тире в началото или края."
+            ;;
+    esac
+
+    USERNAME=$(whiptail --title "Потребител" --inputbox \
+        "Потребителско име:" 10 64 "bgos" 3>&1 1>&2 2>&3) || exit 0
+    case "$USERNAME" in
+        ''|[!a-z_]*|*[!a-zA-Z0-9_-]*)
+            die "Невалидно потребителско име. Започни с малка буква или долна черта; използвай само малки букви, цифри, _ и -."
+            ;;
+    esac
+
+    PASSWORD=$(whiptail --title "Парола" --passwordbox \
+        "Задай парола за $USERNAME (минимум 8 знака):" 10 68 3>&1 1>&2 2>&3) || exit 0
+    PASSWORD_CONFIRM=$(whiptail --title "Потвърди паролата" --passwordbox \
+        "Въведи паролата отново:" 10 68 3>&1 1>&2 2>&3) || exit 0
+    [ "${#PASSWORD}" -ge 8 ] || die "Паролата трябва да съдържа поне 8 знака."
+    case "$PASSWORD" in
+        *:*|*'\n'*) die "Паролата не може да съдържа двоеточие или нов ред." ;;
+    esac
+    [ "$PASSWORD" = "$PASSWORD_CONFIRM" ] || die "Паролите не съвпадат."
+    unset PASSWORD_CONFIRM
+}
+
+disk_has_mounts() {
+    lsblk -nrpo MOUNTPOINTS "$1" 2>/dev/null |
+        awk 'NF { mounted=1 } END { exit mounted ? 0 : 1 }'
+}
+
+step_disk() {
+    candidates="$(lsblk -dpno NAME,TYPE 2>/dev/null | awk '$2 == "disk" { print $1 }')"
+    set --
+    for device in $candidates; do
+        [ -b "$device" ] || continue
+        bytes=$(blockdev --getsize64 "$device" 2>/dev/null || echo 0)
+        [ "$bytes" -ge 8589934592 ] 2>/dev/null || continue
+        [ "$(blockdev --getro "$device" 2>/dev/null || echo 1)" = 0 ] || continue
+        disk_has_mounts "$device" && continue
+        description=$(lsblk -dn -o MODEL,SIZE,TRAN,SERIAL "$device" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+        [ -n "$description" ] || description="USB / virtual disk"
+        set -- "$@" "$device" "$description"
+    done
+
+    [ "$#" -gt 0 ] || die "Не намерих свободен диск с поне 8 GiB. Провери USB passthrough към QEMU."
+    DISK=$(whiptail --title "Избор на целевия диск" --menu \
+        "Избери флашката. Дискове с монтирани дялове са скрити:" \
+        18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
+
+    DISK_SIZE=$(blockdev --getsize64 "$DISK")
+    DISK_SERIAL=$(lsblk -dn -o SERIAL "$DISK" | sed 's/[[:space:]]//g')
+    disk_has_mounts "$DISK" && die "Дискът $DISK има монтирани дялове и не може да бъде избран."
+    details=$(lsblk -dn -o NAME,MODEL,SIZE,TRAN,SERIAL "$DISK" | sed 's/[[:space:]][[:space:]]*/ /g')
+    whiptail --title "ПРЕДУПРЕЖДЕНИЕ — ДАННИТЕ ЩЕ БЪДАТ ИЗТРИТИ" --yesno \
+"ЦЕЛЕВИ ДИСК: $DISK
+$details
+
+Ще бъдат изтрити всички дялове и данни на този диск.
+Въведи точно $DISK на следващия екран, за да потвърдиш." 14 76 || exit 0
+
+confirmation=$(whiptail --title "Потвърди изтриването" --inputbox \
+    "Въведи пътя на целия диск точно както е показан: $DISK" \
+    10 76 3>&1 1>&2 2>&3) || exit 0
+    [ "$confirmation" = "$DISK" ] || die "Потвърждението не съвпада. Дискът не е променен."
+}
+
+partition_path() {
+    case "$1" in
+        *[0-9]) printf '%sp%s' "$1" "$2" ;;
+        *)      printf '%s%s' "$1" "$2" ;;
+    esac
+}
+
+run_logged() {
+    log "RUN: $*"
+    "$@" >>"$LOG" 2>&1 || die "Командата се провали: $*"
+}
+
+install_locale() {
+    printf '%s UTF-8\n' "$LOCALE" > "$TARGET/etc/default/libc-locales"
+    printf 'LANG=%s\nLC_COLLATE=C\n' "$LOCALE" > "$TARGET/etc/locale.conf"
+    run_logged chroot "$TARGET" xbps-reconfigure -f glibc-locales
+}
+
+install_keyboard() {
+    sway_config="$TARGET/home/$USERNAME/.config/sway/config"
+    case "$KEYMAP" in
+        us)         layout=us; variant=""; console_keymap=us ;;
+        bg-phonetic) layout=bg; variant=phonetic; console_keymap=bg_phonetic ;;
+        bg-bds)     layout=bg; variant=bds; console_keymap=bg_bds-utf8 ;;
+        de)         layout=de; variant=""; console_keymap=de ;;
+        fr)         layout=fr; variant=""; console_keymap=fr ;;
+    esac
+
+    if [ -f "$sway_config" ]; then
+        sed -i '/^[[:space:]]*xkb_variant /d' "$sway_config"
+        sed -i "s|^[[:space:]]*xkb_layout .*|    xkb_layout \"$layout\"|" "$sway_config"
+        if [ -n "$variant" ]; then
+            sed -i "/^[[:space:]]*xkb_layout /a\\    xkb_variant \"$variant\"" "$sway_config"
+        fi
+    fi
+
+    [ -f "$TARGET/etc/rc.conf" ] || : > "$TARGET/etc/rc.conf"
+    sed -i '/^KEYMAP=/d' "$TARGET/etc/rc.conf"
+    printf 'KEYMAP="%s"\n' "$console_keymap" >> "$TARGET/etc/rc.conf"
+}
+
+install_user_and_host() {
+    printf '%s\n' "$HOSTNAME" > "$TARGET/etc/hostname"
+    rm -f "$TARGET/etc/sudoers.d/10-bgos-live"
+    mkdir -p "$TARGET/etc/sudoers.d"
+    printf '%s ALL=(ALL:ALL) ALL\n' "$USERNAME" > "$TARGET/etc/sudoers.d/10-bgos-user"
+    chmod 440 "$TARGET/etc/sudoers.d/10-bgos-user"
+
+    if [ "$USERNAME" != bgos ]; then
+        run_logged chroot "$TARGET" usermod -l "$USERNAME" -d "/home/$USERNAME" -m bgos
+    fi
+    printf '%s:%s\n' "$USERNAME" "$PASSWORD" |
+        chroot "$TARGET" chpasswd >>"$LOG" 2>&1 ||
+        die "Неуспешно задаване на паролата за $USERNAME."
+    unset PASSWORD
+
+    user_home="$TARGET/home/$USERNAME"
+    [ -d "$user_home" ] || die "Липсва home директорията на $USERNAME."
+    chown -R 1000:1000 "$user_home"
+
+    # Installer launchers belong to the Live session only. Remove them from
+    # the installed user's configs and the skeleton for future accounts.
+    for waybar_config in \
+        "$user_home/.config/waybar/config.jsonc" \
+        "$TARGET/etc/skel/.config/waybar/config.jsonc"
+    do
+        [ -f "$waybar_config" ] || continue
+        sed -i \
+            -e 's/"custom\/installer",[[:space:]]*//' \
+            -e '/^[[:space:]]*"custom\/installer": {[[:space:]]*$/,/^[[:space:]]*},[[:space:]]*$/d' \
+            "$waybar_config"
+    done
+    for sway_config in \
+        "$user_home/.config/sway/config" \
+        "$TARGET/etc/skel/.config/sway/config"
+    do
+        [ -f "$sway_config" ] || continue
+        sed -i '/bgos-install/d' "$sway_config"
+    done
+
+    # Persistent installations use a normal password prompt instead of Live autologin.
+    cat > "$TARGET/etc/sv/agetty-tty1/run" <<'EOF'
+#!/bin/sh
+
+i=0
+while [ ! -S /run/seatd.sock ] && [ "$i" -lt 50 ]; do
+    sleep 0.1
+    i=$((i + 1))
+done
+
+mkdir -p /run/user/1000
+chown 1000:1000 /run/user/1000
+chmod 700 /run/user/1000
+
+exec agetty --noclear tty1 linux
+EOF
+    chmod 755 "$TARGET/etc/sv/agetty-tty1/run"
+}
+
+install_system() {
+    INSTALL_STAGE="повторна проверка на целевия диск"
+    disk_has_mounts "$DISK" && die "Дискът $DISK вече има монтирани дялове. Отказвам да го променя."
+    [ -b "$DISK" ] || die "Целевият диск $DISK вече не е наличен."
+    [ "$(blockdev --getsize64 "$DISK")" = "$DISK_SIZE" ] ||
+        die "Размерът на $DISK се е променил след избора. Дискът не е променен."
+    current_serial=$(lsblk -dn -o SERIAL "$DISK" | sed 's/[[:space:]]//g')
+    [ -z "$DISK_SERIAL" ] || [ "$current_serial" = "$DISK_SERIAL" ] ||
+        die "Серийният номер на $DISK се е променил след избора. Дискът не е променен."
+    [ -r "$LIVE_SOURCE/live/rootfs.squashfs" ] || die "Live rootfs изчезна преди инсталацията."
+
+    p1=$(partition_path "$DISK" 1)
+    p2=$(partition_path "$DISK" 2)
+    p3=$(partition_path "$DISK" 3)
+
+    INSTALL_STAGE="създаване на GPT дялове върху $DISK"
+    info "Създавам GPT дялове на $DISK…"
+    sfdisk --wipe always --wipe-partitions always "$DISK" >>"$LOG" 2>&1 <<'EOF' || die "Неуспешно разделяне на $DISK."
+label: gpt
+unit: sectors
+first-lba: 2048
+1 : start=2048, size=2048, type=21686148-6449-6E6F-744E-656564454649
+2 : size=1048576, type=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+3 : type=bc13c2ff-59e6-4262-a352-b275fd6f7172
+EOF
+
+    command -v udevadm >/dev/null 2>&1 && udevadm settle || true
+    sleep 2
+    [ -b "$p1" ] && [ -b "$p2" ] && [ -b "$p3" ] ||
+        die "Ядрото не откри очакваните дялове на $DISK."
+
+    INSTALL_STAGE="форматиране на EFI и Btrfs дяловете"
+    info "Форматирам EFI и Btrfs дяловете…"
+    run_logged mkfs.vfat -F 32 -n BGOS_EFI "$p2"
+    run_logged mkfs.btrfs -f -L BGOS_ROOT "$p3"
+    ROOT_UUID=$(blkid -s UUID -o value "$p3")
+    ESP_UUID=$(blkid -s UUID -o value "$p2")
+    [ -n "$ROOT_UUID" ] && [ -n "$ESP_UUID" ] || die "Не успях да прочета UUID на новите дялове."
+
+    mkdir -p "$SOURCE_ROOT" "$TARGET" "$TOP"
+    INSTALL_STAGE="създаване на Btrfs subvolume-ите"
+    info "Подготвям Btrfs subvolume-ите…"
+    run_logged mount -o subvolid=5 "$p3" "$TOP"
+    run_logged btrfs subvolume create "$TOP/@"
+    run_logged btrfs subvolume create "$TOP/@home"
+    run_logged btrfs subvolume create "$TOP/@var-log"
+    run_logged btrfs subvolume create "$TOP/@var-cache"
+    run_logged btrfs subvolume create "$TOP/@bgos"
+
+    run_logged mount -o subvol=@ "$p3" "$TARGET"
+    run_logged mount -o loop,ro "$LIVE_SOURCE/live/rootfs.squashfs" "$SOURCE_ROOT"
+    INSTALL_STAGE="копиране на системата от Live ISO"
+    info "Копирам BGOS от Live ISO…"
+    run_logged cp -a "$SOURCE_ROOT/." "$TARGET/"
+
+    mkdir -p "$TARGET/home" "$TARGET/var/log" "$TARGET/var/cache" "$TARGET/bgos" "$TARGET/boot"
+    run_logged mount -o subvol=@home "$p3" "$TARGET/home"
+    run_logged cp -a "$SOURCE_ROOT/home/." "$TARGET/home/"
+    run_logged mount -o subvol=@var-log "$p3" "$TARGET/var/log"
+    run_logged cp -a "$SOURCE_ROOT/var/log/." "$TARGET/var/log/"
+    run_logged mount -o subvol=@var-cache "$p3" "$TARGET/var/cache"
+    run_logged cp -a "$SOURCE_ROOT/var/cache/." "$TARGET/var/cache/"
+    run_logged mount -o subvol=@bgos "$p3" "$TARGET/bgos"
+
+    for fs in dev proc sys; do
+        mkdir -p "$TARGET/$fs"
+        run_logged mount --bind "/$fs" "$TARGET/$fs"
+    done
+    mkdir -p "$TARGET/dev/pts"
+    run_logged mount --bind /dev/pts "$TARGET/dev/pts"
+
+    cat > "$TARGET/etc/fstab" <<EOF
+UUID=$ROOT_UUID / btrfs subvol=@,compress=zstd,noatime 0 1
+UUID=$ROOT_UUID /home btrfs subvol=@home,compress=zstd,noatime 0 2
+UUID=$ROOT_UUID /var/log btrfs subvol=@var-log,compress=zstd,noatime 0 2
+UUID=$ROOT_UUID /var/cache btrfs subvol=@var-cache,compress=zstd,noatime 0 2
+UUID=$ROOT_UUID /bgos btrfs subvol=@bgos,compress=zstd,noatime 0 2
+UUID=$ESP_UUID /boot vfat umask=0077,shortname=winnt 0 2
+EOF
+
+    INSTALL_STAGE="настройка на locale, клавиатура, hostname и потребител"
+    info "Прилагам език, часова зона, клавиатура и акаунт…"
+    install_locale
+    ln -snf "/usr/share/zoneinfo/$TIMEZONE" "$TARGET/etc/localtime"
+    install_keyboard
+    install_user_and_host
+
+    INSTALL_STAGE="инсталиране на kernel, initramfs и Limine"
+    info "Инсталирам kernel, initramfs и Limine…"
+    run_logged mount "$p2" "$TARGET/boot"
+    run_logged cp "$LIVE_SOURCE/boot/vmlinuz" "$TARGET/boot/vmlinuz"
+    run_logged cp "$LIVE_SOURCE/boot/initramfs" "$TARGET/boot/initramfs"
+    mkdir -p "$TARGET/boot/limine" "$TARGET/boot/EFI/BOOT"
+    cp "$LIVE_SOURCE/boot/limine/limine-bios.sys" "$TARGET/boot/limine/limine-bios.sys"
+    cp "$LIVE_SOURCE/EFI/BOOT/BOOTX64.EFI" "$TARGET/boot/EFI/BOOT/BOOTX64.EFI"
+
+    cat > "$TARGET/boot/limine/limine.conf" <<EOF
+timeout: 3
+default_entry: 1
+interface_branding: BGOS
+verbose: no
+
+/BGOS
+    protocol: linux
+    kernel_path: boot():/vmlinuz
+    module_path: boot():/initramfs
+    cmdline: root=UUID=$ROOT_UUID rootfstype=btrfs rootflags=subvol=@ rw quiet preempt=full loglevel=3
+EOF
+    cp "$TARGET/boot/limine/limine.conf" "$TARGET/boot/EFI/BOOT/limine.conf"
+
+    INSTALL_STAGE="инсталиране на Limine за BIOS/GPT"
+    info "Записвам Limine за BIOS/GPT…"
+    run_logged limine bios-install "$DISK" 1
+
+    INSTALL_STAGE="запис на Generation Phase A manifest"
+    info "Създавам начално поколение BGOS…"
+    mkdir -p "$TARGET/bgos/generations/1"
+    ln -sfn generations/1 "$TARGET/bgos/current"
+    run_logged btrfs subvolume snapshot -r "$TARGET" "$TOP/@gen-1"
+    config_hash=$(find "$TARGET/etc" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
+    kernel_version=$(uname -r)
+    mkdir -p "$TARGET/tmp"
+    package_list="$TARGET/tmp/bgos-xbps-query.txt"
+    chroot "$TARGET" xbps-query -l >"$package_list" 2>>"$LOG" ||
+        die "Неуспешно прочитане на инсталираните XBPS пакети."
+    packages_json=$(awk '
+        $1 == "ii" || $1 == "[*]" {
+            package = $2
+            split_at = 0
+            for (i = 1; i < length(package); i++) {
+                if (substr(package, i, 1) == "-" && substr(package, i + 1, 1) ~ /[0-9]/)
+                    split_at = i
+            }
+            if (split_at > 0) {
+                name = substr(package, 1, split_at - 1)
+                version = substr(package, split_at + 1)
+                if (count++) printf ",\n"
+                printf "    \"%s\": \"%s\"", name, version
+            }
+        }
+    ' "$package_list")
+    if [ -z "$packages_json" ]; then
+        log "xbps-query -l output was not parsed; raw output follows"
+        cat "$package_list" >>"$LOG" 2>&1 || true
+        die "Не успях да обработя пакетния списък на XBPS за manifest.json."
+    fi
+    rm -f "$package_list"
+    cat > "$TARGET/bgos/generations/1/manifest.json" <<EOF
+{
+  "id": 1,
+  "parent": null,
+  "created_at": "$(date -u '+%Y-%m-%dT%H:%M:%SZ')",
+  "kernel": {"version": "$kernel_version", "package": "linux-bgos", "bzImage": "/boot/vmlinuz", "initramfs": "/boot/initramfs"},
+  "rootfs_subvol": "@",
+  "packages": {
+$packages_json
+  },
+  "config_rev": "$config_hash",
+  "trigger": "install",
+  "status": "pending"
+}
+EOF
+    chmod 644 "$TARGET/bgos/generations/1/manifest.json"
+
+    # Unmount chroot API filesystems before returning to the installer UI.
+    for fs in dev/pts dev proc sys; do umount "$TARGET/$fs" >/dev/null 2>&1 || true; done
+    sync
+}
+
+step_summary() {
+    details=$(lsblk -dn -o NAME,MODEL,SIZE "$DISK" | sed 's/[[:space:]][[:space:]]*/ /g')
+    whiptail --title "Потвърди инсталацията" --yesno \
+"Ще инсталирам BGOS desktop върху:
+$DISK ($details)
+
+Език: $LOCALE
+Клавиатура: $KEYMAP
+Часова зона: $TIMEZONE
+Hostname: $HOSTNAME
+Потребител: $USERNAME
+
+Всички данни на $DISK ще бъдат изтрити. Да започна ли?" 20 78 || exit 0
+}
 
 main() {
     require_root
-    exec 2>>"$LOG"
+    umask 077
+    : > "$LOG" || die "Не мога да запиша лог файла $LOG."
+    log "installer $VERSION started"
+    trap on_exit EXIT
+    trap 'cleanup; exit 1' HUP INT TERM
+
+    INSTALL_STAGE="начален екран"
     step_welcome
     step_locale
+    INSTALL_STAGE="избор на часова зона"
+    step_timezone
+    INSTALL_STAGE="настройка на потребител"
+    step_account
+    INSTALL_STAGE="избор и потвърждение на целевия диск"
     step_disk
-    step_user
-    step_rt_profile
-    step_bootloader
-    step_finish
+    step_summary
+    INSTALL_STAGE="инсталиране върху $DISK"
+    install_system
+    cleanup
+    trap - EXIT HUP INT TERM
+    whiptail --title "Инсталацията завърши" --msgbox \
+"BGOS е инсталирана върху $DISK.
+
+Можеш да затвориш QEMU и да стартираш от флашката. Първото стартиране показва login prompt; влез с $USERNAME и зададената парола." \
+        13 76 || true
 }
 
 main "$@"

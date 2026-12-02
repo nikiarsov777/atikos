@@ -34,6 +34,7 @@ vimb                   # keyboard-driven browser
 mesa                   # OpenGL / Vulkan userspace
 mesa-dri               # DRI drivers
 libdrm                 # DRM userspace lib
+pixman                 # software renderer fallback for older DRM/EGL drivers
 
 # --- Input runtime ---
 libinput               # touchpad/mouse/keyboard

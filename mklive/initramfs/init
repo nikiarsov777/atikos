@@ -77,6 +77,57 @@ sleep 2
 
 # ---------- 4. Find live source ----------
 ROOT_SPEC="$(cmdline_get root)"
+
+# Installed systems use a block-device UUID; Live media uses a BGOS_LIVE
+# label and the SquashFS overlay path below.
+case "$ROOT_SPEC" in
+    UUID=*)
+        ROOT_UUID="${ROOT_SPEC#UUID=}"
+        ROOT_DEV=""
+        i=0
+        while [ "$i" -lt 40 ]; do
+            for dev in /dev/sd* /dev/vd* /dev/xvd* /dev/nvme*n* /dev/mmcblk*p*; do
+                [ -b "$dev" ] || continue
+                tags=$(blkid "$dev" 2>/dev/null || true)
+                case "$tags" in
+                    *"UUID=\"$ROOT_UUID\""*) ROOT_DEV=$dev; break ;;
+                esac
+            done
+            [ -n "$ROOT_DEV" ] && break
+            sleep 0.5
+            i=$((i + 1))
+        done
+
+        [ -n "$ROOT_DEV" ] || die "could not find root UUID $ROOT_UUID"
+        ROOT_FSTYPE="$(cmdline_get rootfstype)"
+        [ -n "$ROOT_FSTYPE" ] || ROOT_FSTYPE=btrfs
+        ROOT_FLAGS="$(cmdline_get rootflags)"
+
+        log "mounting installed root $ROOT_DEV ($ROOT_FSTYPE)"
+        if [ -n "$ROOT_FLAGS" ]; then
+            mount -t "$ROOT_FSTYPE" -o "$ROOT_FLAGS" "$ROOT_DEV" /newroot ||
+                die "could not mount installed root"
+        else
+            mount -t "$ROOT_FSTYPE" "$ROOT_DEV" /newroot ||
+                die "could not mount installed root"
+        fi
+
+        [ -x /newroot/sbin/runit-init ] ||
+            die "installed root has no /sbin/runit-init"
+
+        for fs in dev proc sys; do
+            mkdir -p "/newroot/$fs"
+            mount --move "/$fs" "/newroot/$fs" ||
+                die "could not move /$fs into installed root"
+        done
+
+        log "switch_root → installed BGOS"
+        exec switch_root /newroot /sbin/runit-init
+        ;;
+    *)
+        ;;
+esac
+
 LABEL="BGOS_LIVE"
 
 case "$ROOT_SPEC" in
@@ -164,15 +215,15 @@ mount -t overlay overlay \
     || die "overlay mount failed"
 
 # ---------- 8. Keep live media accessible ----------
-mkdir -p /newroot/run/live/source
+mkdir -p /newroot/live/source
 
 mount --move \
     /live-source \
-    /newroot/run/live/source \
+    /newroot/live/source \
     2>/dev/null || \
 mount --bind \
     /live-source \
-    /newroot/run/live/source
+    /newroot/live/source
 
 # ---------- 9. Optional debug shell ----------
 for arg in $(cat /proc/cmdline); do

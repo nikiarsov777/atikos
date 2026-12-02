@@ -92,6 +92,21 @@ if [ -d "$REPO_ROOT/mklive/live-overlay" ]; then
     $SUDO cp -a "$REPO_ROOT/mklive/live-overlay/." "$ROOTFS/"
 fi
 
+# Keep the live/install image's desktop config current even when reusing an
+# existing cached rootfs (bootstrap/rebrand is not rerun by every ISO build).
+log "syncing Sway and login defaults into rootfs"
+$SUDO install -Dm644 "$REPO_ROOT/defaults/sway/config" \
+    "$ROOTFS/home/bgos/.config/sway/config"
+$SUDO install -Dm644 "$REPO_ROOT/defaults/sway/config" \
+    "$ROOTFS/etc/skel/.config/sway/config"
+$SUDO install -Dm644 "$REPO_ROOT/defaults/skel/.bash_profile" \
+    "$ROOTFS/home/bgos/.bash_profile"
+$SUDO install -Dm644 "$REPO_ROOT/defaults/skel/.bash_profile" \
+    "$ROOTFS/etc/skel/.bash_profile"
+$SUDO chown 1000:1000 \
+    "$ROOTFS/home/bgos/.config/sway/config" \
+    "$ROOTFS/home/bgos/.bash_profile"
+
 # --- 4. Squashfs ---
 log "building squashfs → $SQUASHFS"
 
@@ -173,6 +188,19 @@ log "generating ISO → $ISO_OUT"
 
 rm -f "$ISO_OUT"
 
+# BGOS_LEGACY_ONLY=1 — пропуска -isohybrid-gpt-basdat.
+# Някои стари BIOS/CSM firmware виждат GPT и отказват Legacy boot от устройството.
+# При Legacy-only таргет изхвърляме GPT, оставяме само MBR + Limine BIOS MBR код.
+# UEFI boot от такъв ISO може да фейлне на строги firmware; за hybrid остави празно.
+: "${BGOS_LEGACY_ONLY:=0}"
+
+GPT_FLAG="-isohybrid-gpt-basdat"
+if [ "$BGOS_LEGACY_ONLY" = "1" ]; then
+    log "BGOS_LEGACY_ONLY=1 — build без GPT (Legacy BIOS first)"
+    GPT_FLAG=""
+fi
+
+# shellcheck disable=SC2086
 xorriso -as mkisofs \
     -iso-level 3 \
     -rock \
@@ -186,6 +214,7 @@ xorriso -as mkisofs \
     --efi-boot boot/limine/limine-uefi-cd.bin \
         -efi-boot-part --efi-boot-image \
         --protective-msdos-label \
+        $GPT_FLAG \
     "$ISO_TREE"
 
 [ -s "$ISO_OUT" ] ||
@@ -195,19 +224,37 @@ log "ISO metadata:"
 xorriso -indev "$ISO_OUT" -pvd_info 2>/dev/null |
     grep -E 'Volume id|System id' || true
 
-# Optional: install-mode BIOS boot sector
-# Limine hybrid — прави ISO директно bootable като USB image през dd.
+# --- 9. Limine BIOS hybrid install (fatal) ---
+# Без този стъпка MBR-ът остава protective-only и BIOS boot от USB ще
+# фейлне тихо — firmware пада на следващия entry (често internal GRUB).
 if command -v limine >/dev/null 2>&1; then
-    log "applying limine bios-install (hybrid USB boot)"
-
-    limine bios-install "$ISO_OUT" 2>/dev/null ||
-        log "warn: limine bios-install failed (не критично за CD boot)"
-
+    LIMINE_BIN="limine"
 elif [ -x "$ROOTFS/usr/bin/limine" ]; then
-    log "using limine from rootfs (host executable)"
+    LIMINE_BIN="$ROOTFS/usr/bin/limine"
+    log "host limine missing; използвам $LIMINE_BIN от rootfs"
+else
+    die "limine binary not found (host или $ROOTFS/usr/bin/limine); BIOS USB boot ще е счупен"
+fi
 
-    "$ROOTFS/usr/bin/limine" bios-install "$ISO_OUT" 2>/dev/null ||
-        log "warn: limine bios-install failed (not critical for CD boot)"
+log "applying $LIMINE_BIN bios-install (hybrid USB boot)"
+"$LIMINE_BIN" bios-install "$ISO_OUT" ||
+    die "limine bios-install failed — ISO няма да бутне от USB в BIOS mode"
+
+# --- 10. Verify boot structures ---
+log "verifying boot sector + partition layout"
+HEAD_HEX="$(dd if="$ISO_OUT" bs=512 count=1 status=none | od -An -tx1 -N8 | tr -d ' \n')"
+case "$HEAD_HEX" in
+    eb3c904c494d494e*)
+        log "  OK: Limine BIOS boot sector present"
+        ;;
+    *)
+        die "boot sector does not look like Limine (got: $HEAD_HEX)"
+        ;;
+esac
+
+if command -v sfdisk >/dev/null 2>&1; then
+    log "partition table:"
+    sfdisk -d "$ISO_OUT" 2>/dev/null | sed 's/^/[build-iso]   /' || true
 fi
 
 log "DONE: $ISO_OUT ($(du -h "$ISO_OUT" | cut -f1))"

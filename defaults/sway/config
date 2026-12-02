@@ -3,6 +3,8 @@
 
 ### Modifier
 set $mod Mod4
+# Alt is a fallback modifier for keyboards where the Super key is not exposed.
+set $alt Mod1
 
 ### Apps
 set $term foot
@@ -24,7 +26,7 @@ seat * xcursor_theme Adwaita 24
 
 input "type:keyboard" {
     xkb_layout "us,bg"
-    xkb_options "grp:alt_shift_toggle,caps:escape"
+    xkb_options "grp:ctrl_shift_toggle,caps:escape"
 }
 
 input "type:touchpad" {
@@ -33,45 +35,81 @@ input "type:touchpad" {
 }
 
 ### Keybindings
-bindsym $mod+Return exec $term
-bindsym $mod+d exec $menu
-bindsym $mod+Shift+b exec $browser
-bindsym $mod+Shift+q kill
-bindsym $mod+Shift+c reload
-bindsym $mod+Shift+e exec swaynag -t warning -m 'Exit BGOS session?' -B 'Yes' 'swaymsg exit'
-bindsym $mod+Escape exec $lock
+bindsym --to-code $mod+Return exec $term
+bindsym --to-code $mod+d exec $menu
+bindsym --to-code $mod+Shift+b exec $browser
+bindsym --to-code $mod+Shift+i exec foot --title=BGOS-Installer --hold sudo /usr/local/sbin/bgos-install
+bindsym --to-code $mod+Shift+q kill
+bindsym --to-code $mod+Shift+c reload
+bindsym --to-code $mod+Shift+e exec swaynag -t warning -m 'Exit BGOS session?' -B 'Yes' 'swaymsg exit'
+bindsym --to-code $mod+Escape exec $lock
+
+# Alt fallback bindings. Ctrl+Shift switches keyboard layout so Alt+Shift
+# remains available for these shortcuts.
+bindsym --to-code $alt+Return exec $term
+bindsym --to-code $alt+d exec $menu
+bindsym --to-code $alt+Shift+b exec $browser
+bindsym --to-code $alt+Shift+i exec foot --title=BGOS-Installer --hold sudo /usr/local/sbin/bgos-install
+bindsym --to-code $alt+Shift+q kill
+bindsym --to-code $alt+Shift+c reload
+bindsym --to-code $alt+Shift+e exec swaynag -t warning -m 'Exit BGOS session?' -B 'Yes' 'swaymsg exit'
+bindsym --to-code $alt+Escape exec $lock
 
 # Focus
-bindsym $mod+h focus left
-bindsym $mod+j focus down
-bindsym $mod+k focus up
-bindsym $mod+l focus right
+bindsym --to-code $mod+h focus left
+bindsym --to-code $mod+j focus down
+bindsym --to-code $mod+k focus up
+bindsym --to-code $mod+l focus right
+bindsym --to-code $alt+h focus left
+bindsym --to-code $alt+j focus down
+bindsym --to-code $alt+k focus up
+bindsym --to-code $alt+l focus right
 
 # Move
-bindsym $mod+Shift+h move left
-bindsym $mod+Shift+j move down
-bindsym $mod+Shift+k move up
-bindsym $mod+Shift+l move right
+bindsym --to-code $mod+Shift+h move left
+bindsym --to-code $mod+Shift+j move down
+bindsym --to-code $mod+Shift+k move up
+bindsym --to-code $mod+Shift+l move right
+bindsym --to-code $alt+Shift+h move left
+bindsym --to-code $alt+Shift+j move down
+bindsym --to-code $alt+Shift+k move up
+bindsym --to-code $alt+Shift+l move right
 
 # Workspaces
-bindsym $mod+1 workspace number 1
-bindsym $mod+2 workspace number 2
-bindsym $mod+3 workspace number 3
-bindsym $mod+4 workspace number 4
-bindsym $mod+5 workspace number 5
-bindsym $mod+Shift+1 move container to workspace number 1
-bindsym $mod+Shift+2 move container to workspace number 2
-bindsym $mod+Shift+3 move container to workspace number 3
-bindsym $mod+Shift+4 move container to workspace number 4
-bindsym $mod+Shift+5 move container to workspace number 5
+bindsym --to-code $mod+1 workspace number 1
+bindsym --to-code $mod+2 workspace number 2
+bindsym --to-code $mod+3 workspace number 3
+bindsym --to-code $mod+4 workspace number 4
+bindsym --to-code $mod+5 workspace number 5
+bindsym --to-code $alt+1 workspace number 1
+bindsym --to-code $alt+2 workspace number 2
+bindsym --to-code $alt+3 workspace number 3
+bindsym --to-code $alt+4 workspace number 4
+bindsym --to-code $alt+5 workspace number 5
+bindsym --to-code $mod+Shift+1 move container to workspace number 1
+bindsym --to-code $mod+Shift+2 move container to workspace number 2
+bindsym --to-code $mod+Shift+3 move container to workspace number 3
+bindsym --to-code $mod+Shift+4 move container to workspace number 4
+bindsym --to-code $mod+Shift+5 move container to workspace number 5
+bindsym --to-code $alt+Shift+1 move container to workspace number 1
+bindsym --to-code $alt+Shift+2 move container to workspace number 2
+bindsym --to-code $alt+Shift+3 move container to workspace number 3
+bindsym --to-code $alt+Shift+4 move container to workspace number 4
+bindsym --to-code $alt+Shift+5 move container to workspace number 5
 
 # Layout
-bindsym $mod+b splith
-bindsym $mod+v splitv
-bindsym $mod+s layout stacking
-bindsym $mod+w layout tabbed
-bindsym $mod+e layout toggle split
-bindsym $mod+f fullscreen
+bindsym --to-code $mod+b splith
+bindsym --to-code $mod+v splitv
+bindsym --to-code $mod+s layout stacking
+bindsym --to-code $mod+w layout tabbed
+bindsym --to-code $mod+e layout toggle split
+bindsym --to-code $mod+f fullscreen
+bindsym --to-code $alt+b splith
+bindsym --to-code $alt+v splitv
+bindsym --to-code $alt+s layout stacking
+bindsym --to-code $alt+w layout tabbed
+bindsym --to-code $alt+e layout toggle split
+bindsym --to-code $alt+f fullscreen
 
 ### Idle / lock
 exec swayidle -w \

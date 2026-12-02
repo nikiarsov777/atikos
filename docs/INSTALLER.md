@@ -1,0 +1,86 @@
+# BGOS operating system installer
+
+## Installation model
+
+`bgos-install` installs a persistent BGOS system from the running Live ISO to
+a separate USB or virtual disk. It copies the ISO's SquashFS rootfs offline;
+the installed system therefore has the same desktop package set as the ISO.
+Additional package selection is not offered in this offline flow.
+
+The installer creates a GPT disk with a BIOS boot partition, a 512 MiB EFI
+System Partition, and a Btrfs root partition. Btrfs subvolumes follow
+`docs/GENERATIONS.md`. Limine is installed for UEFI and BIOS/GPT. The installer
+sets locale, keyboard layout, time zone, hostname, username, and password;
+the installed user has password-protected sudo and a normal login prompt. The
+Live-only Waybar installer button and Sway shortcut are removed from the
+installed user's configuration and `/etc/skel`.
+
+The complete selected disk is erased. The installer hides disks with mounted
+partitions, presents device name/model/size, and requires both a confirmation
+dialog and typing the exact device path before writing.
+
+Before it offers a target disk, it checks that the Live ISO contains the
+SquashFS, kernel, initramfs, and both Limine boot files. Installation errors
+are recorded in `/tmp/bgos-install.log`; unexpected failures also display the
+current install stage so the failing step can be identified from the live
+session. The Waybar button keeps the terminal open on exit, and the installer
+can also be started with `Mod+Shift+I`.
+
+## QEMU workflow
+
+Build the ISO, then start QEMU:
+
+```sh
+./build.sh
+./qemu.sh
+```
+
+QEMU creates and keeps a 16 GiB virtual USB target at
+`build/qemu-install-target.qcow2`. Run `sudo /usr/local/sbin/bgos-install`
+inside the guest. The target image persists between QEMU runs.
+
+Use this Live ISO workflow to exercise the installer. `run2.sh` boots the
+installed `rootfs.img` directly for desktop development; it does not mount a
+Live ISO at `/live/source`, so the installer correctly refuses to proceed.
+
+To boot the installation afterward:
+
+```sh
+BGOS_BOOT_TARGET=1 ./qemu.sh
+```
+
+For a UEFI boot check, pass an OVMF firmware image:
+
+```sh
+BGOS_BOOT_TARGET=1 BGOS_QEMU_OVMF=/usr/share/OVMF/OVMF_CODE.fd ./qemu.sh
+```
+
+To use a physical USB device instead of the virtual target, unmount it on the
+host, give QEMU read/write access to its whole-device path, and run:
+
+```sh
+BGOS_INSTALL_TARGET=/dev/disk/by-id/usb-YOUR_DEVICE ./qemu.sh
+```
+
+The installer sees that USB device as a USB disk. Its contents are erased
+only after the in-guest confirmation steps. Do not use a partition path.
+
+## Boot path
+
+The ISO initramfs supports both `root=live:LABEL=BGOS_LIVE` (Live SquashFS
+overlay) and `root=UUID=... rootfstype=btrfs rootflags=subvol=@` (installed
+system). The installed system boots the kernel and initramfs from its EFI
+partition and mounts its Btrfs root by UUID.
+
+## Current limitations
+
+- Offline installation preserves the desktop package composition of the ISO;
+  profiles and extra packages are not selectable in this version.
+- The installer targets x86_64 with UEFI and legacy BIOS boot support.
+- Secure Boot, encryption, arbitrary partition layouts, and online package
+  installation are not part of this install path.
+
+## Reference
+
+- [Whiptail Bash Shell Scripting reference](https://en.wikibooks.org/wiki/Bash_Shell_Scripting/Whiptail)
+- [Limine installation usage](https://github.com/limine-bootloader/limine/blob/v12.x/USAGE.md)

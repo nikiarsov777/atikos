@@ -6,7 +6,7 @@
     "height": 26,
     "spacing": 6,
 
-    "modules-left":   ["custom/launcher", "sway/workspaces", "sway/mode"],
+    "modules-left":   ["custom/launcher", "custom/installer", "sway/workspaces", "sway/mode"],
     "modules-center": ["sway/window"],
     "modules-right":  ["cpu", "memory", "temperature", "pulseaudio", "network", "clock", "tray"],
 
@@ -20,6 +20,13 @@
         "tooltip": true,
         "tooltip-format": "Applications",
         "on-click": "nwg-drawer -wm sway"
+    },
+
+    "custom/installer": {
+        "format": "Install BGOS",
+        "tooltip": true,
+        "tooltip-format": "Start the BGOS operating system installer",
+        "on-click": "swaymsg exec 'foot --title=BGOS-Installer --hold sudo /usr/local/sbin/bgos-install'"
     },
 
     "clock": {

@@ -50,6 +50,7 @@ btrfs-progs            # btrfs userspace
 dosfstools             # mkfs.vfat (EFI system partition)
 cryptsetup             # LUKS
 lvm2                   # LVM (optional install-time)
+newt                   # whiptail TUI used by bgos-install
 
 # --- Boot integration ---
 limine                 # bootloader (BIOS + UEFI)

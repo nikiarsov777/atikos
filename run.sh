@@ -1,4 +1,17 @@
 #!/bin/bash
-sudo cp /tmp/ttyS0-conf build/rootfs/etc/sv/agetty-ttyS0/conf
-sudo ./rootfs/mkimage.sh
-sudo ./rootfs/qemu-boot.sh
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+cd "$REPO_ROOT"
+
+log() {
+    printf '[run] %s\n' "$*"
+}
+
+log "building BGOS Live ISO"
+"$REPO_ROOT/build.sh"
+
+log "booting Live ISO with the persistent virtual installer target"
+"$REPO_ROOT/qemu.sh"
+
