@@ -34,6 +34,9 @@ input "type:touchpad" {
     natural_scroll enabled
 }
 
+### Floating
+floating_modifier $mod normal
+
 ### Keybindings
 bindsym --to-code $mod+Return exec $term
 bindsym --to-code $mod+d exec $menu
@@ -64,6 +67,20 @@ bindsym --to-code $alt+h focus left
 bindsym --to-code $alt+j focus down
 bindsym --to-code $alt+k focus up
 bindsym --to-code $alt+l focus right
+bindsym --to-code $mod+Left focus left
+bindsym --to-code $mod+Down focus down
+bindsym --to-code $mod+Up focus up
+bindsym --to-code $mod+Right focus right
+bindsym --to-code $alt+Left focus left
+bindsym --to-code $alt+Down focus down
+bindsym --to-code $alt+Up focus up
+bindsym --to-code $alt+Right focus right
+
+# Cycle focus with Tab
+bindsym --to-code $mod+Tab focus next
+bindsym --to-code $mod+Shift+Tab focus prev
+bindsym --to-code $alt+Tab focus next
+bindsym --to-code $alt+Shift+Tab focus prev
 
 # Move
 bindsym --to-code $mod+Shift+h move left
@@ -74,6 +91,14 @@ bindsym --to-code $alt+Shift+h move left
 bindsym --to-code $alt+Shift+j move down
 bindsym --to-code $alt+Shift+k move up
 bindsym --to-code $alt+Shift+l move right
+bindsym --to-code $mod+Shift+Left move left
+bindsym --to-code $mod+Shift+Down move down
+bindsym --to-code $mod+Shift+Up move up
+bindsym --to-code $mod+Shift+Right move right
+bindsym --to-code $alt+Shift+Left move left
+bindsym --to-code $alt+Shift+Down move down
+bindsym --to-code $alt+Shift+Up move up
+bindsym --to-code $alt+Shift+Right move right
 
 # Workspaces
 bindsym --to-code $mod+1 workspace number 1
@@ -110,6 +135,18 @@ bindsym --to-code $alt+s layout stacking
 bindsym --to-code $alt+w layout tabbed
 bindsym --to-code $alt+e layout toggle split
 bindsym --to-code $alt+f fullscreen
+
+# Floating toggle & focus between tiling/floating
+bindsym --to-code $mod+Shift+space floating toggle
+bindsym --to-code $mod+space focus mode_toggle
+bindsym --to-code $alt+Shift+space floating toggle
+bindsym --to-code $alt+space focus mode_toggle
+
+# Focus parent/child
+bindsym --to-code $mod+a focus parent
+bindsym --to-code $mod+Shift+a focus child
+bindsym --to-code $alt+a focus parent
+bindsym --to-code $alt+Shift+a focus child
 
 ### Idle / lock
 exec swayidle -w \
