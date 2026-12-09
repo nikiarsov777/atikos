@@ -246,6 +246,7 @@ log "configuring tty1 autologin"
 # video for DRM devices and audio for direct PulseAudio device access.
 RUNSVDIR="$ROOTFS/etc/runit/runsvdir/default"
 [ -d "$RUNSVDIR" ] || die "runit default service directory missing: $RUNSVDIR"
+/bin/sh "$REPO_ROOT/ports/install-rootfs.sh" "$ROOTFS"
 
 if [ -d "$ROOTFS/etc/sv/dbus" ]; then
     ln -snf /etc/sv/dbus "$RUNSVDIR/dbus"

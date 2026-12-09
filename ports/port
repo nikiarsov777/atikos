@@ -1,0 +1,252 @@
+#!/usr/bin/python3
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import pwd
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+STORE = Path("/port")
+STATE = STORE / ".ignited.json"
+BIN = Path("/usr/bin")
+SERVICES = Path("/etc/sv")
+DEFAULT = Path("/etc/runit/runsvdir/default")
+ACTIVE = Path("/var/service")
+
+
+def read(path, key):
+    try:
+        return json.loads(path.read_text())[key]
+    except FileNotFoundError:
+        return []
+
+
+def save(records):
+    with tempfile.NamedTemporaryFile(mode="w", dir=STORE, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            json.dump({"ignited": records}, stream, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+            temporary.replace(STATE)
+            directory = os.open(STORE, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def identifier(name):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+-]*", name):
+        raise ValueError(f"Invalid package identifier: {name}")
+    return name
+
+
+def paths(record):
+    alias = identifier(record["alias"])
+    service = SERVICES / f"service.{alias}"
+    return BIN / alias, service, DEFAULT / service.name
+
+
+def executable(record):
+    package = STORE / identifier(record["name"])
+    target = package / "bin" / identifier(record["alias"])
+    if package.is_symlink() or not target.resolve().is_relative_to(package):
+        raise ValueError(f"Executable outside package: {target}")
+    return target
+
+
+def owns_link(path, target):
+    return path.is_symlink() and path.readlink() == target
+
+
+def run_script(record):
+    return f'#!/bin/sh\nexec /usr/bin/port _run {identifier(record["alias"])}\n'
+
+
+def owns_service(path, record):
+    if path.is_symlink() or not path.is_dir():
+        return False
+    run = path / "run"
+    return not run.is_symlink() and run.is_file() and run.read_text() == run_script(record)
+
+
+def expired(record):
+    return record["ignit-off"] is not None and record["ignit-off"] <= time.time()
+
+
+def extinguish(record, boot=False):
+    link, service, enabled = paths(record)
+    if owns_service(service, record):
+        if not boot and owns_link(ACTIVE / service.name, service):
+            subprocess.run(["sv", "force-stop", str(ACTIVE / service.name)], check=True)
+        if owns_link(enabled, service):
+            enabled.unlink()
+        for name in ("run", "down"):
+            (service / name).unlink(missing_ok=True)
+        # runsv creates its own supervision state.
+        import shutil
+        shutil.rmtree(service)
+    if owns_link(link, executable(record)):
+        link.unlink()
+
+
+def reconcile(records, boot=False):
+    for record in records[:]:
+        if record.get("stopping") or expired(record):
+            extinguish(record, boot)
+            records.remove(record)
+            save(records)
+
+
+def ignite(record, records):
+    link, service, enabled = paths(record)
+    target = executable(record)
+    if not target.is_file() or not os.access(target, os.X_OK):
+        raise ValueError(f"Missing package executable: {target}")
+    previous = next((entry for entry in records if entry["alias"] == record["alias"]), None)
+    if previous:
+        if previous["name"] != record["name"]:
+            raise ValueError("Extinguish the existing version first")
+        previous["ignit-off"] = record["ignit-off"]
+        save(records)
+        return
+    for path in (link, service, enabled, ACTIVE / service.name):
+        if os.path.lexists(path):
+            raise ValueError(f"Existing system entry: {path}")
+    record["stopping"] = True
+    records.append(record)
+    save(records)
+    try:
+        with tempfile.TemporaryDirectory(prefix=".port-", dir=SERVICES) as staging:
+            staged = Path(staging)
+            (staged / "run").write_text(run_script(record))
+            (staged / "run").chmod(0o755)
+            staged.rename(service)
+        link.symlink_to(target)
+        enabled.symlink_to(service)
+        record.pop("stopping")
+        save(records)
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        record["stopping"] = True
+        save(records)
+        reconcile(records)
+        raise
+
+
+def launch(alias):
+    record = next((item for item in read(STATE, "ignited") if item["alias"] == alias), None)
+    if not record or expired(record) or record.get("stopping"):
+        return
+    user = pwd.getpwuid(record["uid"])
+    if user.pw_uid == 0:
+        raise ValueError("Software must run as an unprivileged user")
+    target = executable(record)
+    env = {"HOME": user.pw_dir, "USER": user.pw_name, "LOGNAME": user.pw_name,
+           "PATH": "/usr/bin:/bin", "TERM": "xterm",
+           "XDG_DATA_DIRS": f"{target.parent.parent / 'share'}:/usr/local/share:/usr/share",
+           **record["session"]}
+    os.initgroups(user.pw_name, user.pw_gid)
+    os.setgid(user.pw_gid)
+    os.setuid(user.pw_uid)
+    os.chdir(user.pw_dir)
+    args = [str(target), *record.get("args", [])]
+    if not record.get("terminal"):
+        os.execve(target, args, env)
+    pid, master = pty.fork()
+    if pid == 0:
+        os.execve(target, args, env)
+
+    def stop(signum, _frame):
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGKILL if signum == signal.SIGTERM else signum)
+
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        while os.read(master, 8192):
+            pass
+    except OSError as error:
+        if error.errno != 5:  # Linux PTY master reports EIO when the slave closes.
+            raise
+    finally:
+        os.close(master)
+        os.waitpid(pid, 0)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="port")
+    parser.add_argument("command", choices=["search", "ignite", "_run", "_boot", "_watch"])
+    parser.add_argument("arguments", nargs="*")
+    options = parser.parse_args()
+    command, arguments = options.command, options.arguments
+    if command == "search" and len(arguments) == 1:
+        for item in read(STORE / ".catalog.json", "softwares"):
+            if any(arguments[0].casefold() in item[key].casefold() for key in ("name", "alias")):
+                print(*(item[key] for key in ("alias", "version", "date_updated", "size")), sep="\t")
+        return
+    if os.geteuid() != 0:
+        raise ValueError("This operation requires root")
+    if command == "_run" and len(arguments) == 1:
+        launch(arguments[0])
+        return
+    if command in ("_boot", "_watch") and not arguments:
+        while True:
+            try:
+                with (STORE / ".lock").open("a") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    reconcile(read(STATE, "ignited"), boot=command == "_boot")
+            except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                print(f"port: {error}", file=sys.stderr)
+                if command == "_boot":
+                    raise
+            if command == "_boot":
+                return
+            time.sleep(5)
+    if command != "ignite" or len(arguments) not in (2, 3):
+        parser.error("Use search NAME, ignite on [HOURS] NAME, or ignite off NAME")
+    action, *operands = arguments
+    name = identifier(operands[-1])
+    with (STORE / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        records = read(STATE, "ignited")
+        reconcile(records)
+        if action == "off" and len(operands) == 1:
+            for record in records:
+                if name in (record["name"], record["alias"]):
+                    record["stopping"] = True
+                    save(records)
+                    reconcile(records)
+                    return
+            raise ValueError(f"No active port package: {name}")
+        if action != "on":
+            parser.error("Use ignite on [HOURS] NAME or ignite off NAME")
+        hours = int(operands[0]) if len(operands) == 2 else None
+        if hours is not None and hours <= 0:
+            raise ValueError("HOURS must be positive")
+        matches = [item for item in read(STORE / ".catalog.json", "softwares")
+                   if name in (item["alias"], item["name"])]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one package for {name}; use its full versioned name")
+        uid = int(os.environ.get("SUDO_UID", "0")) or pwd.getpwnam("bgos").pw_uid
+        session = {key: os.environ[key] for key in (
+            "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XAUTHORITY"
+        ) if key in os.environ}
+        ignite({**matches[0], "uid": uid, "session": session,
+                "ignit-off": time.time() + hours * 3600 if hours is not None else None}, records)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, KeyError, ValueError, OverflowError, subprocess.CalledProcessError) as error:
+        sys.exit(f"port: {error}")

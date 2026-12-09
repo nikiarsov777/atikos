@@ -1,0 +1,45 @@
+#!/bin/sh
+# Build the initial ports in a prepared, user-owned Void root without Docker.
+set -eu
+repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(cd "${1:?usage: build-local VOID-ROOT SOURCE-DIRECTORY}" && pwd)
+sources=$(cd "${2:?source directory required}" && pwd)
+mkdir -p "$repo/build/ports" "$repo/build/port-local/work"
+
+cd "$sources"
+sha256sum -c <<'CHECKSUMS'
+6995b28ee20dcdbbcb5a45a4c110642dc96d67748aea27450c74cdb4dd07cc20  joe-4.8.tar.gz
+a5a32b51028dc821155e44cdec025fe70398bae193c619ae6ba8b1babf6f49f1  thunar-4.20.10.tar.bz2
+cae149d42f844e5185d8c81d7db3913a8fa214c65f852200a9d896b468af164c  mc-4.8.33.tar.xz
+CHECKSUMS
+
+source_work=$(mktemp -d "$repo/build/port-local/work/sources.XXXXXXXX")
+trap 'rm -rf -- "$source_work"' EXIT
+for archive in joe-4.8.tar.gz thunar-4.20.10.tar.bz2 mc-4.8.33.tar.xz; do
+    tar -xf "$archive" -C "$source_work"
+done
+
+mkdir -p "$root"/dev "$root"/proc "$root"/tmp "$root"/sources \
+    "$root"/work/ports "$root"/work/build "$root"/port
+
+nice -n 10 bwrap --unshare-user --unshare-pid --die-with-parent \
+    --ro-bind "$root" / --dev /dev --proc /proc --bind "$repo/build/port-local/work" /tmp \
+    --ro-bind "$repo/ports" /work/ports --bind "$repo/build" /work/build \
+    --ro-bind "$source_work" /sources --ro-bind "$repo/build/ports" /port \
+    --chdir /work --clearenv \
+    --setenv PATH /usr/bin:/bin --setenv HOME /tmp --setenv LANG C.UTF-8 \
+    /bin/sh -eu -c '
+        for spec in joe:4.8 thunar:4.20.10 mc:4.8.33; do
+            package=${spec%:*}
+            version=${spec#*:}
+            prefix=/port/$package-$version
+            if [ ! -x "$prefix/bin/$package" ]; then
+                ./ports/build-package "$package" "$version" "/sources/$package-$version"
+            fi
+            libraries=$(ldd "$prefix/bin/$package")
+            printf "%s\n" "$libraries"
+            case "$libraries" in
+                *"not found"*) echo "Unresolved libraries for $package" >&2; exit 1 ;;
+            esac
+        done
+    '

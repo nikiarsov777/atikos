@@ -84,6 +84,9 @@ resolve() {
 
 BOOTSTRAP_PKGS="$(resolve "$PKG_DIR/bootstrap.list" | tr '\n' ' ')"
 RUNTIME_PKGS="$(resolve "$PKG_DIR/runtime.list" | tr '\n' ' ')"
+if [ -f "$REPO_ROOT/build/ports/.catalog.json" ]; then
+    RUNTIME_PKGS="$RUNTIME_PKGS $(resolve "$REPO_ROOT/ports/runtime.list" | tr '\n' ' ')"
+fi
 
 DESKTOP_PKGS=""
 DEV_PKGS=""

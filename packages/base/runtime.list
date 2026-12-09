@@ -5,6 +5,7 @@
 # --- Init & PID 1 ---
 runit                  # PID 1, service supervisor
 runit-void             # Void runit integration (early boot scripts)
+python3                # BGOS port package manager
 
 # --- Core userland (POSIX baseline) ---
 base-files             # /etc/os-release skeleton (rebrand-ва се)

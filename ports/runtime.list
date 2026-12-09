@@ -1,0 +1,15 @@
+# Runtime libraries and data for the locally built port bundle.
+desktop-file-utils
+hicolor-icon-theme
+exo
+gtk+3
+libexif
+libgudev
+libnotify
+libxfce4ui
+xfconf
+slang
+libgpm
+e2fsprogs-libs
+libssh2
+ncurses-libs
