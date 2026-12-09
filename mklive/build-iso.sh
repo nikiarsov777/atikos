@@ -86,6 +86,17 @@ if [ ! -x "$ROOTFS/usr/bin/efibootmgr" ]; then
         die "rootfs bootstrap finished but efibootmgr is still missing"
 fi
 
+# Cached desktop root filesystems may predate the graphical installer.
+has_installer_gui() {
+    [ -x "$ROOTFS/usr/bin/zenity" ] && [ -x "$ROOTFS/usr/bin/python3" ] &&
+        [ -x "$ROOTFS/usr/bin/gnome-disks" ] && [ -x "$ROOTFS/usr/bin/ntfsresize" ]
+}
+if ! has_installer_gui; then
+    log "rootfs is missing graphical installer dependencies"
+    INCLUDE_DESKTOP=1 "$REPO_ROOT/rootfs/bootstrap.sh" "$ROOTFS"
+    has_installer_gui || die "rootfs is missing zenity, python3, gnome-disks, or ntfsresize"
+fi
+
 # --- 2. Kernel ---
 . "$REPO_ROOT/kernel/version.sh"
 KIMG="$ROOTFS/boot/vmlinuz-$BGOS_KERNEL_RELEASE"
@@ -115,6 +126,8 @@ $SUDO install -Dm644 "$REPO_ROOT/defaults/skel/.bash_profile" \
     "$ROOTFS/etc/skel/.bash_profile"
 $SUDO install -Dm755 "$REPO_ROOT/installer/bgos-install/bgos-install" \
     "$ROOTFS/usr/local/sbin/bgos-install"
+$SUDO install -Dm755 "$REPO_ROOT/installer/bgos-install/bgos-install-gui" \
+    "$ROOTFS/usr/local/bin/bgos-install-gui"
 $SUDO chown 1000:1000 \
     "$ROOTFS/home/bgos/.config/sway/config" \
     "$ROOTFS/home/bgos/.bash_profile"
@@ -144,8 +157,9 @@ $SUDO rm -rf "$ISO_TREE"
 mkdir -p "$ISO_TREE/boot" "$ISO_TREE/live"
 
 cp "$KIMG" "$ISO_TREE/boot/vmlinuz"
-"$REPO_ROOT/mklive/initramfs/build.sh" \
+INCLUDE_CRYPTSETUP=1 "$REPO_ROOT/mklive/initramfs/build.sh" \
     "$ROOTFS" "$ISO_TREE/boot/install-initramfs" "$BGOS_KERNEL_RELEASE"
+printf '%s\n' LUKS2 > "$ISO_TREE/live/luks2"
 
 # Squashfs
 log "installing rootfs.squashfs"
@@ -180,7 +194,7 @@ MANIFEST=$(mktemp)
 trap 'rm -f -- "$MANIFEST"' EXIT
 (
     cd "$ISO_TREE"
-    sha256sum live/rootfs.squashfs boot/vmlinuz boot/install-initramfs \
+    sha256sum live/rootfs.squashfs live/luks2 boot/vmlinuz boot/install-initramfs \
         boot/limine/limine-bios.sys EFI/BOOT/BOOTX64.EFI
 ) > "$MANIFEST"
 "$REPO_ROOT/mklive/initramfs/build.sh" \

@@ -20,6 +20,17 @@ The installer offers two target modes:
   left unchanged. This mode adds a BGOS UEFI boot entry and does not install
   legacy BIOS boot code.
 
+For a dual-boot setup, the graphical installer can open **GNOME Disks** from
+the target-mode screen. Create or resize partitions there, close the editor,
+and select the resulting EFI and BGOS partitions. GNOME Disks applies its own
+operations before the BGOS installation confirmation. Available resize
+operations depend on the filesystem and the tools installed in Live.
+
+Both target modes offer optional **LUKS2** encryption for the Btrfs system
+partition. Limine loads the kernel and initramfs from the unencrypted EFI
+partition. The initramfs asks for the disk passphrase using a US keyboard
+layout before mounting Btrfs.
+
 Btrfs subvolumes follow `docs/GENERATIONS.md`. The installer sets locale,
 keyboard layout, time zone, hostname, username, and password; the installed
 user has password-protected sudo and a normal login prompt. The Live-only
@@ -35,8 +46,13 @@ the final confirmation), and asks the user to confirm the root partition path.
 Before it offers a target disk, it checks that the Live ISO contains the
 SquashFS, kernel, initramfs, and both Limine boot files. Installation errors
 are recorded in a root-only `/run/bgos-install.*/install.log` shown by the
-installer. Unexpected failures also display the current install stage. The Waybar button keeps the terminal open on exit, and the installer
-can also be started with `Mod+Shift+I`.
+installer. Unexpected failures also display the current install stage.
+
+The Waybar button and `Mod+Shift+I` open the graphical installer.
+Run `sudo /usr/local/sbin/bgos-install` for the terminal interface.
+Both interfaces use the same disk checks, confirmation screens and
+installation code. The graphical dialogs run as the Live user. Only the
+installation process runs as root.
 
 ## QEMU workflow
 

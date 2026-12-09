@@ -70,6 +70,42 @@ done
 # Give USB enumeration a little extra time.
 sleep 2
 
+find_uuid() {
+    wanted_uuid=$1
+    attempt=0
+    while [ "$attempt" -lt 40 ]; do
+        for device in /dev/sd* /dev/vd* /dev/xvd* /dev/nvme*n* /dev/mmcblk*p*; do
+            [ -b "$device" ] || continue
+            tags=$(blkid "$device" 2>/dev/null || true)
+            case " $tags " in
+                *" UUID=\"$wanted_uuid\""*) printf '%s\n' "$device"; return 0 ;;
+            esac
+        done
+        sleep 0.5
+        attempt=$((attempt + 1))
+    done
+    return 1
+}
+
+unlock_root() (
+    exec </dev/console >/dev/console 2>&1
+    terminal_state=$(stty -g) || exit 1
+    trap 'stty "$terminal_state"' EXIT
+    stty -echo || exit 1
+    for attempt in 1 2 3; do
+        printf '%s' 'BGOS: Enter passphrase for the system disk (US keyboard): '
+        IFS= read -r disk_password || exit 1
+        printf '\n'
+        if printf '%s' "$disk_password" |
+            LD_LIBRARY_PATH=/usr/lib cryptsetup open --type luks --key-file=- "$1" bgos-root
+        then
+            exit 0
+        fi
+        unset disk_password
+    done
+    exit 1
+)
+
 # ---------- 4. Find live source ----------
 ROOT_SPEC="$(cmdline_get root)"
 
@@ -78,22 +114,23 @@ ROOT_SPEC="$(cmdline_get root)"
 case "$ROOT_SPEC" in
     UUID=*)
         ROOT_UUID="${ROOT_SPEC#UUID=}"
-        ROOT_DEV=""
-        i=0
-        while [ "$i" -lt 40 ]; do
-            for dev in /dev/sd* /dev/vd* /dev/xvd* /dev/nvme*n* /dev/mmcblk*p*; do
-                [ -b "$dev" ] || continue
-                tags=$(blkid "$dev" 2>/dev/null || true)
-                case "$tags" in
-                    *"UUID=\"$ROOT_UUID\""*) ROOT_DEV=$dev; break ;;
-                esac
-            done
-            [ -n "$ROOT_DEV" ] && break
-            sleep 0.5
-            i=$((i + 1))
-        done
-
-        [ -n "$ROOT_DEV" ] || die "could not find root UUID $ROOT_UUID"
+        LUKS_UUID="$(cmdline_get bgos.luks)"
+        if [ -n "$LUKS_UUID" ]; then
+            command -v cryptsetup >/dev/null || die "cryptsetup missing from installed initramfs"
+            CRYPT_DEV=$(find_uuid "$LUKS_UUID") || die "could not find LUKS UUID $LUKS_UUID"
+            # dm-crypt may be built in or loaded from the installed initramfs.
+            modprobe dm_crypt 2>/dev/null || true
+            mkdir -p /dev/mapper
+            unlock_root "$CRYPT_DEV" || die "could not unlock the BGOS root"
+            ROOT_DEV=/dev/mapper/bgos-root
+            tags=$(blkid "$ROOT_DEV" 2>/dev/null || true)
+            case " $tags " in
+                *" UUID=\"$ROOT_UUID\""*) ;;
+                *) die "unlocked root UUID does not match" ;;
+            esac
+        else
+            ROOT_DEV=$(find_uuid "$ROOT_UUID") || die "could not find root UUID $ROOT_UUID"
+        fi
         ROOT_FSTYPE="$(cmdline_get rootfstype)"
         [ -n "$ROOT_FSTYPE" ] || ROOT_FSTYPE=btrfs
         ROOT_FLAGS="$(cmdline_get rootflags)"
@@ -190,6 +227,12 @@ mount -t overlay overlay \
     -o "lowerdir=/live-lower,upperdir=/live-upper/upper,workdir=/live-upper/work" \
     /newroot \
     || die "overlay mount failed"
+
+# This file is in the Live overlay, outside the SquashFS copied by the installer.
+if [ -f /etc/udisks-live.rules ]; then
+    mkdir -p /newroot/etc/polkit-1/rules.d
+    cp /etc/udisks-live.rules /newroot/etc/polkit-1/rules.d/49-bgos-live-udisks.rules
+fi
 
 # ---------- 8. Keep live media accessible ----------
 mkdir -p /newroot/live/source

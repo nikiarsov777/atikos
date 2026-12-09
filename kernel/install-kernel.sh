@@ -52,7 +52,18 @@ install -Dm0644 "$KSRC/System.map" "$STAGE/boot/System.map-$RELEASE"
 make -C "$KSRC" modules_install INSTALL_MOD_PATH="$STAGE"
 rm -f -- "$STAGE/lib/modules/$RELEASE/build" "$STAGE/lib/modules/$RELEASE/source"
 
-if [ -w "$ROOTFS" ] && [ -O "$ROOTFS" ]; then
+can_install_into() {
+    destination=$1
+    while [ ! -e "$destination" ]; do
+        destination=$(dirname -- "$destination")
+    done
+    [ -d "$destination" ] && [ -O "$destination" ] &&
+        [ -w "$destination" ] && [ -x "$destination" ]
+}
+
+if can_install_into "$ROOTFS" && can_install_into "$ROOTFS/boot" &&
+    can_install_into "$ROOTFS/lib/modules" &&
+    can_install_into "$ROOTFS/lib/modules/$RELEASE"; then
     "$0" --copy-staged "$ROOTFS" "$STAGE" "$RELEASE"
 else
     sudo "$0" --copy-staged "$ROOTFS" "$STAGE" "$RELEASE"

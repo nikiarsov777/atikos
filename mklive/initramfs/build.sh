@@ -4,6 +4,7 @@
 #
 # Usage: ./mklive/initramfs/build.sh [ROOTFS] [OUT] [KERNEL_RELEASE] [LIVE_MANIFEST]
 #   ROOTFS: source rootfs (за busybox, kernel modules)  default: build/rootfs
+#   INCLUDE_CRYPTSETUP=1: include installed-root LUKS support
 #   OUT:    output CPIO gz file                          default: build/initramfs.img
 #
 # Strategy: минимален busybox-based initramfs. Взима busybox от rootfs-а
@@ -45,7 +46,7 @@ cp "$BB_SRC" "$STAGING/bin/busybox"
 # Applet symlinks (essential subset за live init)
 for applet in sh ls cat cp mv rm mkdir mount umount modprobe insmod \
               blkid switch_root sleep printf grep sed awk cut tr \
-              mknod chroot exec test true false env dd findfs sha256sum; do
+              mknod chroot exec test true false env dd findfs sha256sum stty; do
     ln -sf busybox "$STAGING/bin/$applet"
 done
 
@@ -75,6 +76,27 @@ for lib in \
     fi
 done
 
+if [ "${INCLUDE_CRYPTSETUP:-0}" = 1 ]; then
+    log "including cryptsetup for installed root"
+    ROOTFS="$(cd "$ROOTFS" && pwd)"
+    CRYPTSETUP="$ROOTFS/usr/bin/cryptsetup"
+    LOADER="$ROOTFS/usr/lib/ld-linux-x86-64.so.2"
+    install -m 0755 "$CRYPTSETUP" "$STAGING/sbin/cryptsetup"
+    libraries=$(LC_ALL=C "$LOADER" --inhibit-cache --library-path "$ROOTFS/usr/lib" \
+        --list "$CRYPTSETUP")
+    printf '%s\n' "$libraries" | awk '/=>/ {
+        sub(/^.*=> /, "")
+        sub(/ \(0x[0-9a-f]+\)$/, "")
+        print
+    }' |
+        while IFS= read -r library; do
+            case "$library" in
+                "$ROOTFS"/usr/lib/*) cp -L "$library" "$STAGING/usr/lib/" ;;
+                *) echo "cryptsetup dependency outside rootfs: $library" >&2; exit 1 ;;
+            esac
+        done
+fi
+
 # ---------- 4. Kernel modules ----------
 KMOD_DIR=""
 if [ -n "$KERNEL_RELEASE" ]; then
@@ -82,6 +104,15 @@ if [ -n "$KERNEL_RELEASE" ]; then
     [ -d "$KMOD_DIR" ] || { echo "missing kernel modules: $KMOD_DIR" >&2; exit 1; }
 elif [ -d "$ROOTFS/lib/modules" ]; then
     KMOD_DIR="$(find "$ROOTFS/lib/modules" -maxdepth 1 -mindepth 1 -type d | head -1)"
+fi
+if [ "${INCLUDE_CRYPTSETUP:-0}" = 1 ]; then
+    [ -n "$KMOD_DIR" ] || { echo "LUKS initramfs requires a kernel module tree" >&2; exit 1; }
+    if ! grep -Fxq 'kernel/drivers/md/dm-crypt.ko' "$KMOD_DIR/modules.builtin" 2>/dev/null &&
+        ! find "$KMOD_DIR/kernel/drivers/md" -maxdepth 1 -name 'dm-crypt.ko*' 2>/dev/null | grep -q .
+    then
+        echo "dm-crypt is missing from $KMOD_DIR" >&2
+        exit 1
+    fi
 fi
 if [ -n "$KMOD_DIR" ] && [ -d "$KMOD_DIR" ]; then
     KVER="$(basename "$KMOD_DIR")"
@@ -91,6 +122,8 @@ if [ -n "$KMOD_DIR" ] && [ -d "$KMOD_DIR" ]; then
     # но държим safety net за случай че някой fragment мине на =m.
     for subdir in \
         kernel/fs \
+        kernel/crypto \
+        kernel/drivers/md \
         kernel/drivers/usb \
         kernel/drivers/block \
         kernel/drivers/ata \
@@ -113,6 +146,7 @@ log "installing /init"
 install -m 0755 "$REPO_ROOT/mklive/initramfs/init" "$STAGING/init"
 if [ -n "$LIVE_MANIFEST" ]; then
     install -m 0644 "$LIVE_MANIFEST" "$STAGING/etc/bgos-live.sha256"
+    install -m 0644 "$REPO_ROOT/mklive/initramfs/udisks-live.rules" "$STAGING/etc/udisks-live.rules"
 fi
 
 # ---------- 6. Пакетиране: cpio + gzip ----------

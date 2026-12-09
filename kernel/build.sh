@@ -10,7 +10,9 @@
 #
 # Env:
 #   WORKDIR      build directory (default: <repo>/build)
-#   JOBS         parallel jobs (default: nproc)
+#   JOBS         parallel make jobs (default: 1)
+#   KERNEL_BUILD_VMEM_KIB  virtual memory limit per build process in KiB
+#                         (default: 2097152, or 2 GiB)
 #   KERNEL_DOWNLOAD_DIR  cache for archives and signatures (default: WORKDIR)
 #   CONFIG_ONLY  stop after resolving and checking .config
 #   SKIP_MODULES if set, skip `make modules`
@@ -30,7 +32,7 @@ while getopts "p:k:r:h" opt; do
         p) PROFILE="$OPTARG" ;;
         k) KVER="$OPTARG" ;;
         r) RTVER="$OPTARG" ;;
-        h) sed -n '2,15p' "$0"; exit 0 ;;
+        h) sed -n '2,18p' "$0"; exit 0 ;;
         *) echo "unknown option" >&2; exit 2 ;;
     esac
 done
@@ -39,7 +41,21 @@ KMAJOR="$(echo "$KVER" | cut -d. -f1).x"
 KMINOR="$(echo "$KVER" | cut -d. -f1-2)"
 
 WORKDIR="${WORKDIR:-$REPO_ROOT/build}"
-JOBS="${JOBS:-$(nproc)}"
+JOBS="${JOBS:-1}"
+KERNEL_BUILD_VMEM_KIB="${KERNEL_BUILD_VMEM_KIB:-2097152}"
+
+case "$JOBS" in
+    ''|0*|*[!0-9]*) echo "JOBS must be a positive integer." >&2; exit 2 ;;
+esac
+case "$KERNEL_BUILD_VMEM_KIB" in
+    ''|0*|*[!0-9]*) echo "KERNEL_BUILD_VMEM_KIB must be a positive integer." >&2; exit 2 ;;
+esac
+
+# Preserve a tighter limit inherited from the caller.
+current_vmem_limit="$(ulimit -S -v)"
+if [ "$current_vmem_limit" = unlimited ] || [ "$KERNEL_BUILD_VMEM_KIB" -lt "$current_vmem_limit" ]; then
+    ulimit -S -v "$KERNEL_BUILD_VMEM_KIB"
+fi
 
 FRAGMENTS_DIR="$REPO_ROOT/kernel/config/fragments"
 PROFILE_FILE="$FRAGMENTS_DIR/profiles/$PROFILE.config"
@@ -124,7 +140,7 @@ fi
 # --- Config: defconfig -> merge fragments -> olddefconfig ---
 log "profile: $PROFILE"
 log "make defconfig"
-make defconfig >/dev/null
+make -j"$JOBS" defconfig >/dev/null
 
 # Resolve fragments (skip blank/comment lines)
 FRAGS=""
@@ -142,7 +158,7 @@ log "merging fragments:$FRAGS"
 ./scripts/kconfig/merge_config.sh -m -O . .config $FRAGS >/dev/null
 
 log "make olddefconfig"
-make olddefconfig >/dev/null
+make -j"$JOBS" olddefconfig >/dev/null
 
 # --- Assertions ---
 REQUIRED="
@@ -183,7 +199,7 @@ done
 log "config assertions: OK"
 
 # --- Kernel release ---
-KERNEL_RELEASE="$(make -s kernelrelease)"
+KERNEL_RELEASE="$(make -s -j"$JOBS" kernelrelease)"
 EXPECTED_RELEASE="${KVER}-${RTVER}"
 
 log "kernelrelease: $KERNEL_RELEASE"

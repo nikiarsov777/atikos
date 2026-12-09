@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: MIT
+// Installed into the writable Live overlay only. BGOS Live already grants
+// the bgos account passwordless sudo and GNOME Disks delegates to UDisks.
+polkit.addRule(function(action, subject) {
+    if (subject.user === "bgos" && [
+        "org.freedesktop.udisks2.modify-device",
+        "org.freedesktop.udisks2.modify-device-system",
+        "org.freedesktop.udisks2.modify-device-other-seat",
+        "org.freedesktop.udisks2.filesystem-unmount-others",
+        "org.freedesktop.udisks2.rescan"
+    ].indexOf(action.id) !== -1) {
+        return polkit.Result.YES;
+    }
+});

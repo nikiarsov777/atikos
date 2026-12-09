@@ -27,8 +27,48 @@ EFI_SIZE=""
 ROOT_SIZE=""
 EFI_PARTUUID=""
 ROOT_PARTUUID=""
+LUKS_UUID=""
+LUKS_PASSWORD=""
+LUKS_NAME=""
+LUKS_OPEN=0
 INSTALL_STAGE="preflight"
 FAILURE_DIALOG_SHOWN=0
+GUI_WORKER=0
+
+dialog_available() {
+    [ "$GUI_WORKER" -eq 1 ] || command -v whiptail >/dev/null 2>&1
+}
+
+dialog() (
+    if [ "$GUI_WORKER" -eq 0 ]; then
+        whiptail "$@"
+        exit $?
+    fi
+
+    # Dedicated pipes remain separate from command output and logs.
+    # NUL-delimited arguments preserve newlines in messages and table cells.
+    printf '%s\0' "$#" "$@" >&7 || exit 1
+    IFS= read -r dialog_status <&8 || exit 1
+    [ "$dialog_status" = ok ] || exit 1
+    IFS= read -r dialog_value <&8 || exit 1
+
+    case "$3" in
+        --menu)
+            shift 7
+            while [ "$#" -ge 2 ]; do
+                if [ "$1" = "$dialog_value" ]; then
+                    printf '%s\n' "$dialog_value" >&2
+                    exit 0
+                fi
+                shift 2
+            done
+            exit 1
+            ;;
+        --inputbox|--passwordbox)
+            printf '%s\n' "$dialog_value" >&2
+            ;;
+    esac
+)
 
 log() {
     printf '[bgos-install] %s\n' "$*" >> "$LOG" 2>/dev/null || true
@@ -37,8 +77,8 @@ log() {
 die() {
     FAILURE_DIALOG_SHOWN=1
     log "ERROR: $1"
-    if command -v whiptail >/dev/null 2>&1; then
-        whiptail --title "ГРЕШКА" --msgbox "$1\n\nЛог: $LOG" 12 76 || true
+    if dialog_available; then
+        dialog --title "ГРЕШКА" --msgbox "$1\n\nЛог: $LOG" 12 76 || true
     else
         printf '[bgos-install] ERROR: %s\n' "$1" >&2
     fi
@@ -47,7 +87,7 @@ die() {
 
 info() {
     log "$1"
-    whiptail --title "BGOS Installer $VERSION" --infobox "$1" 8 72
+    dialog --title "BGOS Installer $VERSION" --infobox "$1" 8 72 || true
 }
 
 mount_install() {
@@ -58,7 +98,7 @@ mount_install() {
 }
 
 cleanup() {
-    unset PASSWORD PASSWORD_CONFIRM PW_HASH
+    unset PASSWORD PASSWORD_CONFIRM PW_HASH LUKS_PASSWORD
     failed=0
     for path in $MOUNTS; do
         if findmnt -rn --mountpoint "$path" >/dev/null; then
@@ -67,6 +107,10 @@ cleanup() {
     done
     [ "$failed" -eq 0 ] || return 1
     MOUNTS=""
+    if [ "$LUKS_OPEN" -eq 1 ]; then
+        cryptsetup close "$LUKS_NAME" >>"$LOG" 2>&1 || return 1
+        LUKS_OPEN=0
+    fi
     rmdir "$SOURCE_ROOT" "$TARGET" "$TOP" 2>/dev/null || true
 }
 
@@ -76,8 +120,8 @@ on_exit() {
     if [ "$status" -ne 0 ] && [ "$FAILURE_DIALOG_SHOWN" -eq 0 ]; then
         message="Инсталацията прекъсна по време на: $INSTALL_STAGE (код $status).\n\nПровери лога: $LOG"
         log "ERROR: aborted during $INSTALL_STAGE (exit $status)"
-        if command -v whiptail >/dev/null 2>&1; then
-            whiptail --title "Инсталацията прекъсна" --msgbox "$message" 12 76 || true
+        if dialog_available; then
+            dialog --title "Инсталацията прекъсна" --msgbox "$message" 12 76 || true
         else
             printf '[bgos-install] ERROR: %s\n' "$message" >&2
         fi
@@ -86,7 +130,8 @@ on_exit() {
 }
 
 require_root() {
-    for command in whiptail lsblk findmnt blockdev sfdisk mkfs.btrfs mkfs.vfat \
+    dialog_available || die "Липсва whiptail за текстовия инсталатор."
+    for command in lsblk findmnt blockdev sfdisk mkfs.btrfs mkfs.vfat \
                    btrfs blkid mount umount cp chroot limine openssl; do
         command -v "$command" >/dev/null 2>&1 ||
             die "Липсва необходимата команда: $command"
@@ -108,12 +153,12 @@ ask_menu() {
     width=$4
     menu_height=$5
     shift 5
-    RESULT=$(whiptail --title "$title" --menu "$prompt" \
+    RESULT=$(dialog --title "$title" --menu "$prompt" \
         "$height" "$width" "$menu_height" "$@" 3>&1 1>&2 2>&3) || exit 0
 }
 
 step_welcome() {
-    whiptail --title "BGOS Installer $VERSION" --msgbox \
+    dialog --title "BGOS Installer $VERSION" --msgbox \
 "Инсталаторът ще копира BGOS от това Live ISO върху избран диск.
 
 Можеш да изтриеш целия диск или да избереш съществуващи EFI и root дялове. При втория режим EFI дялът се запазва, избраният root дял се форматира, а останалите дялове не се променят.
@@ -156,7 +201,7 @@ step_timezone() {
 }
 
 step_account() {
-    HOSTNAME=$(whiptail --title "Име на системата" --inputbox \
+    HOSTNAME=$(dialog --title "Име на системата" --inputbox \
         "Име на компютъра (hostname):" 10 64 "bgos" 3>&1 1>&2 2>&3) || exit 0
     case "$HOSTNAME" in
         ''|*[!a-zA-Z0-9-]*|-*|*-)
@@ -164,7 +209,7 @@ step_account() {
             ;;
     esac
 
-    USERNAME=$(whiptail --title "Потребител" --inputbox \
+    USERNAME=$(dialog --title "Потребител" --inputbox \
         "Потребителско име:" 10 64 "bgos" 3>&1 1>&2 2>&3) || exit 0
     case "$USERNAME" in
         root) die "Името root е запазено за системния акаунт." ;;
@@ -173,9 +218,9 @@ step_account() {
             ;;
     esac
 
-    PASSWORD=$(whiptail --title "Парола" --passwordbox \
+    PASSWORD=$(dialog --title "Парола" --passwordbox \
         "Задай парола за $USERNAME (минимум 8 знака):" 10 68 3>&1 1>&2 2>&3) || exit 0
-    PASSWORD_CONFIRM=$(whiptail --title "Потвърди паролата" --passwordbox \
+    PASSWORD_CONFIRM=$(dialog --title "Потвърди паролата" --passwordbox \
         "Въведи паролата отново:" 10 68 3>&1 1>&2 2>&3) || exit 0
     [ "${#PASSWORD}" -ge 8 ] || die "Паролата трябва да съдържа поне 8 знака."
     case "$PASSWORD" in
@@ -205,7 +250,7 @@ step_disk() {
     done
 
     [ "$#" -gt 0 ] || die "Не намерих свободен диск с поне 8 GiB. Провери USB passthrough към QEMU."
-    DISK=$(whiptail --title "Избор на целевия диск" --menu \
+    DISK=$(dialog --title "Избор на целевия диск" --menu \
         "Избери целия диск за автоматично разделяне. Дискове с монтирани дялове са скрити:" \
         18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
 
@@ -213,14 +258,14 @@ step_disk() {
     DISK_SERIAL=$(lsblk -dn -o SERIAL "$DISK" | sed 's/[[:space:]]//g')
     disk_has_mounts "$DISK" && die "Дискът $DISK има монтирани дялове и не може да бъде избран."
     details=$(lsblk -dn -o NAME,MODEL,SIZE,TRAN,SERIAL "$DISK" | sed 's/[[:space:]][[:space:]]*/ /g')
-    whiptail --title "ПРЕДУПРЕЖДЕНИЕ — ДАННИТЕ ЩЕ БЪДАТ ИЗТРИТИ" --yesno \
+    dialog --title "ПРЕДУПРЕЖДЕНИЕ — ДАННИТЕ ЩЕ БЪДАТ ИЗТРИТИ" --yesno \
 "ЦЕЛЕВИ ДИСК: $DISK
 $details
 
 Ще бъдат изтрити всички дялове и данни на този диск.
 Въведи точно $DISK на следващия екран, за да потвърдиш." 14 76 || exit 0
 
-confirmation=$(whiptail --title "Потвърди изтриването" --inputbox \
+confirmation=$(dialog --title "Потвърди изтриването" --inputbox \
     "Въведи пътя на целия диск точно както е показан: $DISK" \
     10 76 3>&1 1>&2 2>&3) || exit 0
     [ "$confirmation" = "$DISK" ] || die "Потвърждението не съвпада. Дискът не е променен."
@@ -257,7 +302,7 @@ step_existing_partitions() {
     done
     [ "$#" -gt 0 ] || die "Не намерих EFI дял (FAT32, поне 100 MiB)."
 
-    EFI_PARTITION=$(whiptail --title "Избор на EFI дял" --menu \
+    EFI_PARTITION=$(dialog --title "Избор на EFI дял" --menu \
         "Избери съществуващ EFI System Partition (FAT32). Той няма да бъде форматиран; BGOS ще добави свои файлове." \
         18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
     EFI_SIZE=$(blockdev --getsize64 "$EFI_PARTITION")
@@ -287,30 +332,66 @@ step_existing_partitions() {
     done
     [ "$#" -gt 0 ] || die "На същия диск няма дял с размер поне 8 GiB за BGOS."
 
-    ROOT_PARTITION=$(whiptail --title "Избор на root дял" --menu \
+    ROOT_PARTITION=$(dialog --title "Избор на root дял" --menu \
         "Избери дял за BGOS. Само той ще бъде форматиран; останалите дялове ще останат непокътнати." \
         18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
     ROOT_SIZE=$(blockdev --getsize64 "$ROOT_PARTITION")
     ROOT_PARTUUID=$(blkid -s PARTUUID -o value "$ROOT_PARTITION")
     [ -n "$EFI_PARTUUID" ] && [ -n "$ROOT_PARTUUID" ] ||
         die "Избраните дялове трябва да имат GPT partition UUID."
-    confirmation=$(whiptail --title "Потвърди форматирането" --inputbox \
+    confirmation=$(dialog --title "Потвърди форматирането" --inputbox \
         "Ще форматирам $ROOT_PARTITION като Btrfs. EFI дялът $EFI_PARTITION няма да бъде форматиран. Въведи точно $ROOT_PARTITION, за да продължиш:" \
         12 78 3>&1 1>&2 2>&3) || exit 0
     [ "$confirmation" = "$ROOT_PARTITION" ] || die "Потвърждението не съвпада. Дяловете не са променени."
 }
 
 step_target() {
-    RESULT=$(whiptail --title "Режим на инсталация" --menu \
-        "Избери как да използваш диска:" 14 78 4 \
-        "whole-disk" "Изтрий целия диск и създай автоматично дялове" \
-        "existing-partitions" "Избери EFI и root дялове ръчно" 3>&1 1>&2 2>&3) || exit 0
+    while :; do
+        set -- whole-disk "Изтрий целия диск и създай автоматично дялове" \
+            existing-partitions "Избери EFI и root дялове ръчно"
+        if [ "$GUI_WORKER" -eq 1 ] && command -v gnome-disks >/dev/null 2>&1; then
+            set -- "$@" disk-editor "Отвори графичния редактор за създаване или преоразмеряване"
+        fi
+        ask_menu "Режим на инсталация" "Избери как да използваш диска:" 14 78 4 "$@"
+        [ "$RESULT" = disk-editor ] || break
+        dialog --title "Управление на дялове" --disk-editor \
+            "Затвори GNOME Disks след приключване и избери подготвените дялове." 10 76 || true
+    done
     INSTALL_MODE=$RESULT
     case "$INSTALL_MODE" in
         whole-disk) step_disk ;;
         existing-partitions) step_existing_partitions ;;
         *) die "Невалиден режим на инсталация." ;;
     esac
+}
+
+step_encryption() {
+    [ -s "$LIVE_SOURCE/live/luks2" ] || return 0
+    ask_menu "Криптиране" "Избери защита на системния дял:" 14 74 4 \
+        plain "Стандартна инсталация" \
+        luks "LUKS2 — парола при всяко стартиране"
+    [ "$RESULT" = luks ] || return 0
+    command -v cryptsetup >/dev/null 2>&1 || die "Липсва cryptsetup в Live системата."
+
+    LUKS_PASSWORD=$(dialog --title "Парола за диска" --passwordbox \
+        "Използвай поне 12 ASCII знака. При стартиране клавиатурата е с US подредба." \
+        11 76 3>&1 1>&2 2>&3) || exit 0
+    [ "${#LUKS_PASSWORD}" -ge 12 ] || die "Паролата за диска е твърде кратка."
+    if ! printf '%s\n' "$LUKS_PASSWORD" | LC_ALL=C grep -Eq '^[ -~]{12,128}$'; then
+        die "Паролата за диска трябва да съдържа между 12 и 128 печатни ASCII знака."
+    fi
+    encryption_confirm=$(dialog --title "Потвърди паролата за диска" --passwordbox \
+        "Въведи отново паролата за отключване на диска." \
+        10 76 3>&1 1>&2 2>&3) || exit 0
+    [ "$LUKS_PASSWORD" = "$encryption_confirm" ] ||
+        die "Паролите за отключване на диска не съвпадат."
+    unset encryption_confirm
+
+    LUKS_NAME="bgos-root"
+    if cryptsetup status "$LUKS_NAME" >/dev/null 2>&1; then
+        LUKS_NAME=""
+        die "Вече има отворено криптирано устройство bgos-root."
+    fi
 }
 
 partition_path() {
@@ -526,6 +607,25 @@ EOF
     else
         info "Запазвам EFI дяла и форматирам избрания root дял…"
     fi
+    if [ -n "$LUKS_NAME" ]; then
+        INSTALL_STAGE="криптиране на системния дял"
+        info "Създавам LUKS2 контейнер на $p3…"
+        if ! printf '%s' "$LUKS_PASSWORD" |
+            cryptsetup luksFormat --type luks2 --batch-mode --key-file=- "$p3" >>"$LOG" 2>&1
+        then
+            die "Не успях да създам LUKS2 контейнера."
+        fi
+        LUKS_UUID=$(cryptsetup luksUUID "$p3" 2>>"$LOG") ||
+            die "Не успях да прочета UUID на LUKS2 контейнера."
+        if ! printf '%s' "$LUKS_PASSWORD" |
+            cryptsetup open --type luks --key-file=- "$p3" "$LUKS_NAME" >>"$LOG" 2>&1
+        then
+            die "Не успях да отворя LUKS2 контейнера."
+        fi
+        LUKS_OPEN=1
+        unset LUKS_PASSWORD
+        p3="/dev/mapper/$LUKS_NAME"
+    fi
     run_logged mkfs.btrfs -f -L BGOS_ROOT "$p3"
     ROOT_UUID=$(blkid -s UUID -o value "$p3")
     ESP_UUID=$(blkid -s UUID -o value "$p2")
@@ -607,6 +707,7 @@ EOF
 
     # Keep normal and verbose boot entries for diagnostics.
     base_cmdline="root=UUID=$ROOT_UUID rootfstype=btrfs rootflags=subvol=@ rw preempt=full"
+    [ -z "$LUKS_UUID" ] || base_cmdline="$base_cmdline bgos.luks=$LUKS_UUID"
     cat > "$config_path" <<EOF
 timeout: 3
 default_entry: 1
@@ -694,15 +795,22 @@ EOF
 step_summary() {
     details=$(lsblk -dn -o NAME,MODEL,SIZE "$DISK" | sed 's/[[:space:]][[:space:]]*/ /g')
     if [ "$INSTALL_MODE" = whole-disk ]; then
-        target_summary="ЦЕЛИЯТ ДИСК $DISK ($details) ще бъде изтрит и разделен наново."
+        target_summary="ЦЕЛИЯТ ДИСК $DISK ($details) ще бъде изтрит.
+Нов GPT: BIOS boot, EFI (FAT32) и системен дял (Btrfs)."
     else
         target_summary="EFI: $EFI_PARTITION (ще бъде запазен)
 Root: $ROOT_PARTITION (ще бъде форматиран като Btrfs)
 Другите дялове на $DISK няма да бъдат променени."
     fi
-    whiptail --title "Потвърди инсталацията" --yesno \
+    if [ -n "$LUKS_NAME" ]; then
+        encryption_summary="Системният дял ще бъде криптиран с LUKS2."
+    else
+        encryption_summary="Системният дял ще бъде без криптиране."
+    fi
+    dialog --title "Потвърди инсталацията" --yesno \
 "Ще инсталирам BGOS desktop върху:
 $target_summary
+$encryption_summary
 
 Език: $LOCALE
 Клавиатура: $KEYMAP
@@ -714,6 +822,16 @@ Hostname: $HOSTNAME
 }
 
 main() {
+    case "$#:${1:-}" in
+        0:) ;;
+        1:--gui-worker)
+            GUI_WORKER=1
+            exec 7>&1 8<&0 </dev/null >/dev/null
+            # A closed progress window must not interrupt disk writes.
+            trap '' PIPE
+            ;;
+        *) printf '%s\n' "Usage: bgos-install [--gui-worker]" >&2; exit 2 ;;
+    esac
     if [ "$(id -u)" -ne 0 ]; then
         printf '%s\n' "Стартирай инсталатора с root права (sudo)." >&2
         exit 1
@@ -744,6 +862,7 @@ main() {
     step_account
     INSTALL_STAGE="избор на режим и целеви дялове"
     step_target
+    step_encryption
     step_summary
     INSTALL_STAGE="инсталиране върху $DISK"
     install_system
@@ -755,7 +874,7 @@ EFI: $EFI_PARTITION (запазен)"
     else
         completion_target="$DISK"
     fi
-    whiptail --title "Инсталацията завърши" --msgbox \
+    dialog --title "Инсталацията завърши" --msgbox \
 "BGOS е инсталирана върху:
 $completion_target
 

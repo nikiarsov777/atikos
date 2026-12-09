@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+
+import html
+import os
+import subprocess
+import sys
+
+
+TITLE = "BGOS Installer"
+WORKER = "/usr/local/sbin/bgos-install"
+
+
+def read_field(stream):
+    field = bytearray()
+    while len(field) <= 1024 * 1024:
+        char = stream.read(1)
+        if char == b"\0":
+            return field.decode("utf-8", errors="replace")
+        if not char:
+            if not field:
+                return None
+            break
+        field.extend(char)
+    raise ValueError("Невалидно съобщение от инсталатора.")
+
+
+def read_dialog(stream):
+    header = read_field(stream)
+    if header is None:
+        return None
+    count = int(header)
+    if not 6 <= count <= 65536:
+        raise ValueError("Невалиден брой аргументи за диалог.")
+    request = [read_field(stream) for _ in range(count)]
+    if None in request or request[0] != "--title":
+        raise ValueError("Непълен диалог от инсталатора.")
+    return request
+
+
+def zenity(title, *args):
+    return ["zenity", f"--title={title}", "--width=640", *args]
+
+
+def show_dialog(request):
+    _, title, kind, message, *_ = request
+    if kind == "--menu":
+        command = zenity(
+            title, "--list", f"--text={html.escape(message)}", "--height=420",
+            "--column=Избор", "--column=Описание", "--print-column=1",
+            "--", *request[7:]
+        )
+    elif kind in ("--inputbox", "--passwordbox"):
+        command = zenity(title, "--entry", f"--text={message}")
+        if kind == "--passwordbox":
+            command.append("--hide-text")
+        elif len(request) > 6:
+            command.append(f"--entry-text={request[6]}")
+    elif kind == "--yesno":
+        message = message.replace("\\n", "\n")
+        command = zenity(
+            title, "--question", "--no-markup", "--default-cancel",
+            "--ok-label=Потвърди", "--cancel-label=Отказ",
+            f"--text={message}",
+        )
+    elif kind == "--disk-editor":
+        editor = subprocess.run(["gnome-disks"], stdin=subprocess.DEVNULL)
+        if editor.returncode:
+            title, message = "ГРЕШКА", "GNOME Disks не успя да стартира."
+        return show_dialog(["--title", title, "--msgbox", message, "0", "0"])
+    elif kind == "--msgbox":
+        icon = "--error" if title in ("ГРЕШКА", "Инсталацията прекъсна") else "--info"
+        message = message.replace("\\n", "\n")
+        command = zenity(title, icon, "--no-markup", f"--text={message}")
+    else:
+        raise ValueError(f"Непознат диалог {kind}")
+
+    result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+    value = result.stdout.removesuffix(b"\n")
+    if result.returncode or b"\n" in value or b"\0" in value:
+        return b"cancel\n"
+    return b"ok\n" + value + b"\n"
+
+
+def end_progress(progress):
+    if progress is not None:
+        if progress.poll() is None:
+            progress.terminate()
+        progress.wait()
+
+
+def run_installer():
+    progress = None
+    shown_error = False
+    with subprocess.Popen(
+        ["sudo", "-n", "--", WORKER, "--gui-worker"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    ) as worker:
+        try:
+            while (request := read_dialog(worker.stdout)) is not None:
+                title, kind, message = request[1:4]
+                if kind == "--infobox":
+                    if progress is None or progress.poll() is not None:
+                        end_progress(progress)
+                        progress = subprocess.Popen(
+                            zenity(
+                                title, "--progress", "--pulsate", "--no-cancel",
+                                f"--text={html.escape(message)}",
+                            ),
+                            stdin=subprocess.PIPE,
+                        )
+                    else:
+                        try:
+                            update = "# " + html.escape(message.replace("\n", " ")) + "\n"
+                            progress.stdin.write(update.encode("utf-8"))
+                            progress.stdin.flush()
+                        except BrokenPipeError:
+                            end_progress(progress)
+                            progress = None
+                    response = b"ok\n\n"
+                else:
+                    end_progress(progress)
+                    progress = None
+                    shown_error |= title in ("ГРЕШКА", "Инсталацията прекъсна")
+                    response = show_dialog(request)
+                worker.stdin.write(response)
+                worker.stdin.flush()
+        finally:
+            end_progress(progress)
+            # If the frontend fails, release pending prompts without
+            # terminating any installation work already in progress.
+            worker.stdin.close()
+        status = worker.wait()
+    return status, shown_error
+
+
+def main():
+    if os.geteuid() == 0:
+        print("Стартирай графичния инсталатор като потребител на BGOS Live.", file=sys.stderr)
+        return 1
+    try:
+        status, shown_error = run_installer()
+        if status and not shown_error:
+            show_dialog([
+                "--title", "ГРЕШКА", "--msgbox",
+                "Инсталаторът спря. Провери дали си в BGOS Live и дали sudo е достъпно.",
+                "0", "0",
+            ])
+        return status
+    except (OSError, ValueError) as error:
+        print(f"{TITLE}: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
