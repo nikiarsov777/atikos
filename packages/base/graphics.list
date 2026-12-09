@@ -25,6 +25,7 @@ swaylock               # screen lock
 # --- UX ---
 Waybar                 # status bar (Void package name е CamelCase)
 foot                   # Wayland-native terminal
+nnn                    # terminal file manager
 fuzzel                 # launcher
 nwg-drawer             # application grid (BGOS-local XBPS package)
 mako                   # notifications
