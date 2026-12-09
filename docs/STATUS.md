@@ -110,7 +110,7 @@ artwork/                        empty
 
 ```sh
 ./rootfs/bootstrap.sh                     # docker + Void → build/rootfs (~5min)
-sudo ./kernel/install-kernel.sh build/rootfs
+./kernel/install-kernel.sh build/rootfs
 sudo ./rootfs/mkimage.sh                  # → build/rootfs.img (2G raw ext4)
 ./rootfs/qemu-boot.sh                     # boot; drops into bash on ttyS0
 ```

@@ -13,14 +13,15 @@
 #   ./rootfs/qemu-boot-gui.sh
 #
 # Optional:
-#   KVER=6.12.111-rt21 ./rootfs/qemu-boot-gui.sh
+#   KVER=6.12.119 ./rootfs/qemu-boot-gui.sh
 #   DISPLAY_OPT=sdl,gl=on ./rootfs/qemu-boot-gui.sh
 
 set -eu
 
-KVER="${KVER:-6.12.111}"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$REPO_ROOT/kernel/version.sh"
+KVER="${KVER:-$BGOS_KERNEL_VERSION}"
 
 KIMG="$REPO_ROOT/build/linux-${KVER}/arch/x86/boot/bzImage"
 IMG="$REPO_ROOT/build/rootfs.img"

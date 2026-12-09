@@ -34,9 +34,8 @@ the final confirmation), and asks the user to confirm the root partition path.
 
 Before it offers a target disk, it checks that the Live ISO contains the
 SquashFS, kernel, initramfs, and both Limine boot files. Installation errors
-are recorded in `/tmp/bgos-install.log`; unexpected failures also display the
-current install stage so the failing step can be identified from the live
-session. The Waybar button keeps the terminal open on exit, and the installer
+are recorded in a root-only `/run/bgos-install.*/install.log` shown by the
+installer. Unexpected failures also display the current install stage. The Waybar button keeps the terminal open on exit, and the installer
 can also be started with `Mod+Shift+I`.
 
 ## QEMU workflow

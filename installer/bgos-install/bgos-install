@@ -5,11 +5,8 @@
 set -eu
 
 VERSION="0.3.0"
-LOG=/tmp/bgos-install.log
 LIVE_SOURCE=/live/source
-SOURCE_ROOT=/tmp/bgos-install-source
-TARGET=/tmp/bgos-install-target
-TOP=/tmp/bgos-install-top
+MOUNTS=""
 DISK=""
 LOCALE=""
 KEYMAP=""
@@ -53,21 +50,29 @@ info() {
     whiptail --title "BGOS Installer $VERSION" --infobox "$1" 8 72
 }
 
+mount_install() {
+    mountpoint=$1
+    shift
+    MOUNTS="$mountpoint $MOUNTS"
+    run_logged mount "$@" "$mountpoint"
+}
+
 cleanup() {
-    unset PASSWORD PASSWORD_CONFIRM 2>/dev/null || true
-    for path in \
-        "$TOP/efi-space-check" \
-        "$TARGET/dev/pts" "$TARGET/dev" "$TARGET/proc" "$TARGET/sys" \
-        "$TARGET/boot" "$TARGET/home" "$TARGET/var/log" \
-        "$TARGET/var/cache" "$TARGET/bgos" "$TARGET" "$TOP" "$SOURCE_ROOT"
-    do
-        umount "$path" >/dev/null 2>&1 || true
+    unset PASSWORD PASSWORD_CONFIRM PW_HASH
+    failed=0
+    for path in $MOUNTS; do
+        if findmnt -rn --mountpoint "$path" >/dev/null; then
+            umount "$path" >>"$LOG" 2>&1 || failed=1
+        fi
     done
+    [ "$failed" -eq 0 ] || return 1
+    MOUNTS=""
+    rmdir "$SOURCE_ROOT" "$TARGET" "$TOP" 2>/dev/null || true
 }
 
 on_exit() {
     status=$?
-    cleanup
+    cleanup || log "ERROR: could not unmount all installation filesystems"
     if [ "$status" -ne 0 ] && [ "$FAILURE_DIALOG_SHOWN" -eq 0 ]; then
         message="Инсталацията прекъсна по време на: $INSTALL_STAGE (код $status).\n\nПровери лога: $LOG"
         log "ERROR: aborted during $INSTALL_STAGE (exit $status)"
@@ -81,16 +86,15 @@ on_exit() {
 }
 
 require_root() {
-    [ "$(id -u)" -eq 0 ] || die "Стартирай инсталатора с root права (sudo)."
     for command in whiptail lsblk findmnt blockdev sfdisk mkfs.btrfs mkfs.vfat \
-                   btrfs blkid mount umount cp chroot limine; do
+                   btrfs blkid mount umount cp chroot limine openssl; do
         command -v "$command" >/dev/null 2>&1 ||
             die "Липсва необходимата команда: $command"
     done
     [ -r "$LIVE_SOURCE/live/rootfs.squashfs" ] ||
         die "Не е намерен BGOS Live ISO в $LIVE_SOURCE. Стартирай инсталатора от BGOS Live."
     [ -s "$LIVE_SOURCE/boot/vmlinuz" ] || die "В Live ISO липсва kernel: /boot/vmlinuz."
-    [ -s "$LIVE_SOURCE/boot/initramfs" ] || die "В Live ISO липсва initramfs: /boot/initramfs."
+    [ -s "$LIVE_SOURCE/boot/install-initramfs" ] || die "В Live ISO липсва initramfs: /boot/install-initramfs."
     [ -s "$LIVE_SOURCE/boot/limine/limine-bios.sys" ] || die "В Live ISO липсва Limine BIOS stage 2."
     [ -s "$LIVE_SOURCE/EFI/BOOT/BOOTX64.EFI" ] || die "В Live ISO липсва Limine UEFI boot файл."
     [ -f "/usr/share/zoneinfo/Europe/Sofia" ] ||
@@ -163,6 +167,7 @@ step_account() {
     USERNAME=$(whiptail --title "Потребител" --inputbox \
         "Потребителско име:" 10 64 "bgos" 3>&1 1>&2 2>&3) || exit 0
     case "$USERNAME" in
+        root) die "Името root е запазено за системния акаунт." ;;
         ''|[!a-z_]*|*[!a-zA-Z0-9_-]*)
             die "Невалидно потребителско име. Започни с малка буква или долна черта; използвай само малки букви, цифри, _ и -."
             ;;
@@ -371,38 +376,24 @@ install_user_and_host() {
         run_logged chroot "$TARGET" usermod -l "$USERNAME" -d "/home/$USERNAME" -m bgos
     fi
 
-    # Generate the SHA-512 hash ourselves rather than relying on `chpasswd`
-    # inside the chroot. chpasswd consults /etc/login.defs ENCRYPT_METHOD
-    # and the available libcrypt backends — on a minimal Void rootfs this
-    # has silently produced an empty shadow entry, which combined with
-    # pam_unix nullok yields passwordless login. Doing the hash ourselves
-    # and injecting it via `usermod -p` is deterministic and auditable.
-    PW_HASH=""
-    if command -v openssl >/dev/null 2>&1; then
-        PW_HASH=$(printf '%s' "$PASSWORD" | openssl passwd -6 -stdin 2>>"$LOG") || PW_HASH=""
-    fi
-    if [ -z "$PW_HASH" ] && command -v python3 >/dev/null 2>&1; then
-        PW_HASH=$(PW="$PASSWORD" python3 -c '
-import crypt, os
-print(crypt.crypt(os.environ["PW"], crypt.mksalt(crypt.METHOD_SHA512)))
-' 2>>"$LOG") || PW_HASH=""
-    fi
+    PW_HASH=$(printf '%s' "$PASSWORD" | openssl passwd -6 -stdin 2>>"$LOG") ||
+        die "Не успях да генерирам хеш на паролата."
+    unset PASSWORD
     case "$PW_HASH" in
         '$6$'*) ;;
-        *) die "Не успях да генерирам SHA-512 password hash (нужен е openssl или python3 в Live-а)." ;;
+        *) die "Генерираният хеш на паролата е невалиден." ;;
     esac
 
-    # usermod -p takes the already-crypted hash verbatim. No chpasswd,
-    # no login.defs lookup, no chroot libcrypt surprises.
-    run_logged chroot "$TARGET" usermod -p "$PW_HASH" "$USERNAME"
-    unset PASSWORD PW_HASH
-
-    # Guard: double-check /etc/shadow before we hand the system to the user.
+    # chpasswd -e accepts the precomputed hash on stdin.
+    if ! printf '%s:%s\n' "$USERNAME" "$PW_HASH" |
+        chroot "$TARGET" chpasswd -e 2>/dev/null
+    then
+        die "Не успях да задам паролата на $USERNAME."
+    fi
     user_hash=$(chroot "$TARGET" getent shadow "$USERNAME" | cut -d: -f2)
-    case "$user_hash" in
-        '$6$'*) ;;
-        *) die "След задаване на паролата акаунтът $USERNAME няма валиден SHA-512 hash в /etc/shadow (hash='$user_hash'). Инсталаторът спира, за да не ти даде passwordless login." ;;
-    esac
+    [ "$user_hash" = "$PW_HASH" ] || die "Записаният хеш на паролата е невалиден."
+    unset PW_HASH user_hash
+    run_logged chroot "$TARGET" usermod -L root
 
     # Pin the default encryption method so any future `passwd`, `chpasswd`
     # or useradd inside the installed system also uses SHA-512.
@@ -518,10 +509,10 @@ EOF
         INSTALL_STAGE="проверка на свободното място в EFI дяла"
         efi_check="$TOP/efi-space-check"
         mkdir -p "$efi_check"
-        run_logged mount -o ro "$p2" "$efi_check"
+        mount_install "$efi_check" -o ro "$p2"
         available_kb=$(df -Pk "$efi_check" | awk 'END { print $4 }')
         required_bytes=$(($(wc -c < "$LIVE_SOURCE/boot/vmlinuz") + \
-            $(wc -c < "$LIVE_SOURCE/boot/initramfs") + 10485760))
+            $(wc -c < "$LIVE_SOURCE/boot/install-initramfs") + 10485760))
         run_logged umount "$efi_check"
         rmdir "$efi_check"
         [ $((available_kb * 1024)) -ge "$required_bytes" ] ||
@@ -543,34 +534,34 @@ EOF
     mkdir -p "$SOURCE_ROOT" "$TARGET" "$TOP"
     INSTALL_STAGE="създаване на Btrfs subvolume-ите"
     info "Подготвям Btrfs subvolume-ите…"
-    run_logged mount -o subvolid=5 "$p3" "$TOP"
+    mount_install "$TOP" -o subvolid=5 "$p3"
     run_logged btrfs subvolume create "$TOP/@"
     run_logged btrfs subvolume create "$TOP/@home"
     run_logged btrfs subvolume create "$TOP/@var-log"
     run_logged btrfs subvolume create "$TOP/@var-cache"
     run_logged btrfs subvolume create "$TOP/@bgos"
 
-    run_logged mount -o subvol=@ "$p3" "$TARGET"
-    run_logged mount -o loop,ro "$LIVE_SOURCE/live/rootfs.squashfs" "$SOURCE_ROOT"
+    mount_install "$TARGET" -o subvol=@ "$p3"
+    mount_install "$SOURCE_ROOT" -o loop,ro "$LIVE_SOURCE/live/rootfs.squashfs"
     INSTALL_STAGE="копиране на системата от Live ISO"
     info "Копирам BGOS от Live ISO…"
     run_logged cp -a "$SOURCE_ROOT/." "$TARGET/"
 
     mkdir -p "$TARGET/home" "$TARGET/var/log" "$TARGET/var/cache" "$TARGET/bgos" "$TARGET/boot"
-    run_logged mount -o subvol=@home "$p3" "$TARGET/home"
+    mount_install "$TARGET/home" -o subvol=@home "$p3"
     run_logged cp -a "$SOURCE_ROOT/home/." "$TARGET/home/"
-    run_logged mount -o subvol=@var-log "$p3" "$TARGET/var/log"
+    mount_install "$TARGET/var/log" -o subvol=@var-log "$p3"
     run_logged cp -a "$SOURCE_ROOT/var/log/." "$TARGET/var/log/"
-    run_logged mount -o subvol=@var-cache "$p3" "$TARGET/var/cache"
+    mount_install "$TARGET/var/cache" -o subvol=@var-cache "$p3"
     run_logged cp -a "$SOURCE_ROOT/var/cache/." "$TARGET/var/cache/"
-    run_logged mount -o subvol=@bgos "$p3" "$TARGET/bgos"
+    mount_install "$TARGET/bgos" -o subvol=@bgos "$p3"
 
     for fs in dev proc sys; do
         mkdir -p "$TARGET/$fs"
-        run_logged mount --bind "/$fs" "$TARGET/$fs"
+        mount_install "$TARGET/$fs" --bind "/$fs"
     done
     mkdir -p "$TARGET/dev/pts"
-    run_logged mount --bind /dev/pts "$TARGET/dev/pts"
+    mount_install "$TARGET/dev/pts" --bind /dev/pts
 
     cat > "$TARGET/etc/fstab" <<EOF
 UUID=$ROOT_UUID / btrfs subvol=@,compress=zstd,noatime 0 1
@@ -590,10 +581,10 @@ EOF
 
     INSTALL_STAGE="инсталиране на kernel, initramfs и Limine"
     info "Инсталирам kernel, initramfs и Limine…"
-    run_logged mount "$p2" "$TARGET/boot"
+    mount_install "$TARGET/boot" "$p2"
     if [ "$INSTALL_MODE" = whole-disk ]; then
         run_logged cp "$LIVE_SOURCE/boot/vmlinuz" "$TARGET/boot/vmlinuz"
-        run_logged cp "$LIVE_SOURCE/boot/initramfs" "$TARGET/boot/initramfs"
+        run_logged cp "$LIVE_SOURCE/boot/install-initramfs" "$TARGET/boot/initramfs"
         mkdir -p "$TARGET/boot/limine" "$TARGET/boot/EFI/BOOT"
         cp "$LIVE_SOURCE/boot/limine/limine-bios.sys" "$TARGET/boot/limine/limine-bios.sys"
         cp "$LIVE_SOURCE/EFI/BOOT/BOOTX64.EFI" "$TARGET/boot/EFI/BOOT/BOOTX64.EFI"
@@ -605,7 +596,7 @@ EOF
     else
         mkdir -p "$TARGET/boot/EFI/BGOS"
         run_logged cp "$LIVE_SOURCE/boot/vmlinuz" "$TARGET/boot/EFI/BGOS/vmlinuz"
-        run_logged cp "$LIVE_SOURCE/boot/initramfs" "$TARGET/boot/EFI/BGOS/initramfs"
+        run_logged cp "$LIVE_SOURCE/boot/install-initramfs" "$TARGET/boot/EFI/BGOS/initramfs"
         cp "$LIVE_SOURCE/EFI/BOOT/BOOTX64.EFI" "$TARGET/boot/EFI/BGOS/BOOTX64.EFI"
         kernel_path="boot():/EFI/BGOS/vmlinuz"
         initramfs_path="boot():/EFI/BGOS/initramfs"
@@ -614,14 +605,12 @@ EOF
         config_path="$TARGET/boot/EFI/BGOS/limine.conf"
     fi
 
-    # Three entries, mirroring the Live ISO: default is non-quiet so a
-    # fresh install on bare metal never fails silently (no console, no
-    # SysRq) — a cost of a few screens of kernel log beats an invisible
-    # panic. Verbose and initramfs-debug stay available for recovery.
+    # Keep normal and verbose boot entries for diagnostics.
     base_cmdline="root=UUID=$ROOT_UUID rootfstype=btrfs rootflags=subvol=@ rw preempt=full"
     cat > "$config_path" <<EOF
 timeout: 3
 default_entry: 1
+editor_enabled: no
 interface_branding: BGOS
 verbose: no
 
@@ -636,12 +625,6 @@ verbose: no
     kernel_path: $kernel_path
     module_path: $initramfs_path
     cmdline: $base_cmdline loglevel=7 earlyprintk=efi,keep
-
-/BGOS (initramfs debug shell)
-    protocol: linux
-    kernel_path: $kernel_path
-    module_path: $initramfs_path
-    cmdline: $base_cmdline bgos.debug=1 loglevel=7
 EOF
     if [ "$INSTALL_MODE" = whole-disk ]; then
         cp "$config_path" "$TARGET/boot/EFI/BOOT/limine.conf"
@@ -705,8 +688,6 @@ $packages_json
 EOF
     chmod 644 "$TARGET/bgos/generations/1/manifest.json"
 
-    # Unmount chroot API filesystems before returning to the installer UI.
-    for fs in dev/pts dev proc sys; do umount "$TARGET/$fs" >/dev/null 2>&1 || true; done
     sync
 }
 
@@ -733,12 +714,26 @@ Hostname: $HOSTNAME
 }
 
 main() {
-    require_root
+    if [ "$(id -u)" -ne 0 ]; then
+        printf '%s\n' "Стартирай инсталатора с root права (sudo)." >&2
+        exit 1
+    fi
     umask 077
-    : > "$LOG" || die "Не мога да запиша лог файла $LOG."
+    exec 9>/run/bgos-install.lock
+    if ! flock -n 9; then
+        printf '%s\n' "Инсталаторът вече работи или не може да заключи сесията." >&2
+        exit 1
+    fi
+    WORK=$(mktemp -d /run/bgos-install.XXXXXXXX)
+    LOG="$WORK/install.log"
+    SOURCE_ROOT="$WORK/source"
+    TARGET="$WORK/target"
+    TOP="$WORK/top"
+    : > "$LOG"
+    require_root
     log "installer $VERSION started"
     trap on_exit EXIT
-    trap 'cleanup; exit 1' HUP INT TERM
+    trap 'exit 1' HUP INT TERM
 
     INSTALL_STAGE="начален екран"
     step_welcome
@@ -752,7 +747,7 @@ main() {
     step_summary
     INSTALL_STAGE="инсталиране върху $DISK"
     install_system
-    cleanup
+    cleanup || die "Не успях да демонтирам всички файлови системи."
     trap - EXIT HUP INT TERM
     if [ "$INSTALL_MODE" = existing-partitions ]; then
         completion_target="root: $ROOT_PARTITION

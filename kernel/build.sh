@@ -5,20 +5,25 @@
 # Usage:
 #   ./build.sh [-p PROFILE] [-k KVER] [-r RTVER]
 #     -p PROFILE   generic | qemu   (default: generic)
-#     -k KVER      default 6.12.111
-#     -r RTVER     default rt21
+#     -k KVER      default from version.sh
+#     -r RTVER     default from version.sh
 #
 # Env:
 #   WORKDIR      build directory (default: <repo>/build)
 #   JOBS         parallel jobs (default: nproc)
+#   KERNEL_DOWNLOAD_DIR  cache for archives and signatures (default: WORKDIR)
+#   CONFIG_ONLY  stop after resolving and checking .config
 #   SKIP_MODULES if set, skip `make modules`
 
 set -eu
 
-# --- Defaults ---
+[ "$(id -u)" -ne 0 ] || { echo "Build the kernel as an unprivileged user." >&2; exit 1; }
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$REPO_ROOT/kernel/version.sh"
+
 PROFILE="generic"
-KVER="6.12.111"
-RTVER="rt21"
+KVER="$BGOS_KERNEL_VERSION"
+RTVER="$BGOS_RT_VERSION"
 
 while getopts "p:k:r:h" opt; do
     case "$opt" in
@@ -33,7 +38,6 @@ done
 KMAJOR="$(echo "$KVER" | cut -d. -f1).x"
 KMINOR="$(echo "$KVER" | cut -d. -f1-2)"
 
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORKDIR="${WORKDIR:-$REPO_ROOT/build}"
 JOBS="${JOBS:-$(nproc)}"
 
@@ -44,38 +48,66 @@ SNAPSHOT_FILE="$SNAPSHOT_DIR/bgos-$PROFILE.config"
 
 [ -f "$PROFILE_FILE" ] || { echo "profile not found: $PROFILE_FILE" >&2; exit 1; }
 
+command -v gpgv >/dev/null || { echo "gpgv is required to verify Linux release signatures." >&2; exit 1; }
+
 log() { printf '[bgos-build] %s\n' "$*"; }
 
 mkdir -p "$WORKDIR"
+WORKDIR="$(cd "$WORKDIR" && pwd)"
 cd "$WORKDIR"
 
 KTARBALL="linux-${KVER}.tar.xz"
 RTPATCH="patch-${KVER}-${RTVER}.patch.xz"
 
-# --- Fetch sources ---
-[ -f "$KTARBALL" ] || {
-    log "fetching $KTARBALL"
-    curl -fLO "https://cdn.kernel.org/pub/linux/kernel/v${KMAJOR}/${KTARBALL}"
-}
-[ -f "$RTPATCH" ] || {
-    log "fetching $RTPATCH"
-    curl -fLO "https://cdn.kernel.org/pub/linux/kernel/projects/rt/${KMINOR}/${RTPATCH}"
+# Verify both cached and newly downloaded inputs before using them.
+DOWNLOAD_DIR="${KERNEL_DOWNLOAD_DIR:-$WORKDIR}"
+mkdir -p "$DOWNLOAD_DIR"
+DOWNLOAD_DIR="$(cd "$DOWNLOAD_DIR" && pwd)"
+VERIFY_DIR=$(mktemp -d "$WORKDIR/.verify-kernel.XXXXXXXX")
+trap 'rm -rf -- "$VERIFY_DIR"' EXIT
+trap 'exit 1' HUP INT TERM
+STABLE_URL="https://cdn.kernel.org/pub/linux/kernel/v${KMAJOR}"
+RT_URL="https://cdn.kernel.org/pub/linux/kernel/projects/rt/${KMINOR}"
+STABLE_KEYRING="$REPO_ROOT/kernel/keys/linux-stable.gpg"
+RT_KEYRING="$REPO_ROOT/kernel/keys/linux-rt.gpg"
+
+fetch() {
+    [ -s "$DOWNLOAD_DIR/$1" ] && return 0
+    log "fetching $1"
+    if ! curl -fsSL --proto '=https' -o "$VERIFY_DIR/$1" "$2/$1"; then
+        [ "$#" -eq 3 ] || return 1
+        curl -fsSL --proto '=https' -o "$VERIFY_DIR/$1" "$3/$1" || return 1
+    fi
+    mv -f "$VERIFY_DIR/$1" "$DOWNLOAD_DIR/$1"
 }
 
-# --- Extract ---
+verify() {
+    xz -dc "$DOWNLOAD_DIR/$1" > "$VERIFY_DIR/$2"
+    gpgv --keyring "$3" "$DOWNLOAD_DIR/$2.sign" "$VERIFY_DIR/$2"
+}
+
+fetch "$KTARBALL" "$STABLE_URL"
+fetch "${KTARBALL%.xz}.sign" "$STABLE_URL"
+fetch "$RTPATCH" "$RT_URL" "$RT_URL/older"
+fetch "${RTPATCH%.xz}.sign" "$RT_URL" "$RT_URL/older"
+verify "$KTARBALL" "${KTARBALL%.xz}" "$STABLE_KEYRING"
+verify "$RTPATCH" "${RTPATCH%.xz}" "$RT_KEYRING"
+
 KSRC="linux-${KVER}"
-[ -d "$KSRC" ] || {
-    log "extracting kernel"
-    tar xf "$KTARBALL"
-}
-cd "$KSRC"
-
-# --- Apply RT patch ---
-if [ ! -f .rt-applied ]; then
-    log "applying RT patch $RTVER"
-    xzcat "../${RTPATCH}" | patch -p1
-    touch .rt-applied
+INPUTS=$(cd "$VERIFY_DIR" && sha256sum "${KTARBALL%.xz}" "${RTPATCH%.xz}")
+if [ -d "$KSRC" ]; then
+    [ -f "$KSRC/.bgos-source-inputs" ] &&
+        [ "$(cat "$KSRC/.bgos-source-inputs")" = "$INPUTS" ] ||
+        { echo "Existing $WORKDIR/$KSRC has different or unverified inputs. Use a clean WORKDIR." >&2; exit 1; }
+else
+    log "extracting verified kernel and applying RT patch"
+    tar -xf "$VERIFY_DIR/${KTARBALL%.xz}" -C "$VERIFY_DIR"
+    patch -d "$VERIFY_DIR/$KSRC" -p1 --fuzz=0 < "$VERIFY_DIR/${RTPATCH%.xz}"
+    printf '%s\n' "$INPUTS" > "$VERIFY_DIR/$KSRC/.bgos-source-inputs"
+    mv -T "$VERIFY_DIR/$KSRC" "$KSRC"
 fi
+rm -f -- "$VERIFY_DIR/${KTARBALL%.xz}" "$VERIFY_DIR/${RTPATCH%.xz}"
+cd "$KSRC"
 
 # --- Apply BGOS custom patches ---
 if [ -d "$REPO_ROOT/kernel/patches" ]; then
@@ -84,7 +116,8 @@ if [ -d "$REPO_ROOT/kernel/patches" ]; then
         stamp=".patched-$(basename "$p")"
         [ -f "$stamp" ] && continue
         log "applying $(basename "$p")"
-        patch -p1 --forward < "$p" && touch "$stamp"
+        patch -p1 --forward --fuzz=0 < "$p"
+        touch "$stamp"
     done
 fi
 
@@ -178,6 +211,7 @@ else
 fi
 
 # --- Build ---
+[ -z "${CONFIG_ONLY:-}" ] || exit 0
 log "building bzImage (-j$JOBS)"
 make -j"$JOBS" bzImage
 if [ -z "${SKIP_MODULES:-}" ]; then

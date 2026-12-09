@@ -10,13 +10,8 @@ log() {
 }
 
 die() {
-    log "FATAL: $*"
-    log "dropping to emergency shell"
-    exec /bin/sh
-}
-
-have() {
-    command -v "$1" >/dev/null 2>&1
+    printf '[bgos-live] FATAL: %s\n' "$*" >&2
+    while :; do sleep 3600; done
 }
 
 cmdline_get() {
@@ -115,17 +110,6 @@ case "$ROOT_SPEC" in
         [ -x /newroot/sbin/runit-init ] ||
             die "installed root has no /sbin/runit-init"
 
-        # Honor bgos.debug=1 on the installed-root path too, not just live.
-        for arg in $(cat /proc/cmdline); do
-            case "$arg" in
-                bgos.debug=1)
-                    log "bgos.debug=1: entering shell (installed root is at /newroot)"
-                    log "type 'exit' to continue to switch_root"
-                    /bin/sh
-                    ;;
-            esac
-        done
-
         for fs in dev proc sys; do
             mkdir -p "/newroot/$fs"
             mount --move "/$fs" "/newroot/$fs" ||
@@ -142,61 +126,43 @@ esac
 LABEL="BGOS_LIVE"
 
 case "$ROOT_SPEC" in
-    live:LABEL=*)
-        LABEL="${ROOT_SPEC#live:LABEL=}"
-        ;;
+    live:LABEL=*) LABEL="${ROOT_SPEC#live:LABEL=}" ;;
 esac
 
-log "searching for BGOS live media: $LABEL"
+[ -s /etc/bgos-live.sha256 ] || die "live image verification manifest missing"
 
-SOURCE_DEV=""
+verify_live_source() {
+    cd /live-source || return 1
+    while read -r expected path; do
+        actual=$(sha256sum "$path") || return 1
+        [ "${actual%% *}" = "$expected" ] || return 1
+    done < /etc/bgos-live.sha256
+}
 
-# First try blkid if available.
-if have blkid; then
-    SOURCE_DEV="$(blkid -L "$LABEL" 2>/dev/null || true)"
-
-    if [ -n "$SOURCE_DEV" ]; then
-        log "blkid found $SOURCE_DEV"
-
-        if ! mount -t iso9660 -o ro "$SOURCE_DEV" /live-source 2>/dev/null; then
-            log "blkid device is not mountable as ISO9660"
-            SOURCE_DEV=""
-        fi
+try_live_source() {
+    [ -b "$1" ] || return 1
+    mount -t iso9660 -o ro,nodev,nosuid,noexec "$1" /live-source 2>/dev/null ||
+        return 1
+    if (verify_live_source); then
+        log "verified BGOS live media on $1"
+        SOURCE_DEV=$1
+        return 0
     fi
-fi
+    log "live media verification failed on $1"
+    umount /live-source || die "could not unmount rejected live media"
+    return 1
+}
 
-# Fallback: explicitly probe likely removable/virtual devices.
-if [ -z "$SOURCE_DEV" ]; then
-    for dev in \
-        /dev/sr* \
-        /dev/sd* \
-        /dev/vd* \
-        /dev/nvme*n1 \
-        /dev/mmcblk*
-    do
-        [ -b "$dev" ] || continue
-
-        log "probing $dev"
-
-        umount /live-source 2>/dev/null || true
-
-        if mount -t iso9660 -o ro "$dev" /live-source 2>/dev/null; then
-            if [ -f /live-source/live/rootfs.squashfs ]; then
-                SOURCE_DEV="$dev"
-                log "found BGOS live media on $dev"
-                break
-            fi
-
-            umount /live-source 2>/dev/null || true
-        fi
+log "searching for verified BGOS live media: $LABEL"
+SOURCE_DEV=""
+label_device="$(blkid -L "$LABEL" 2>/dev/null || true)"
+if ! try_live_source "$label_device"; then
+    for dev in /dev/sr* /dev/sd* /dev/vd* /dev/nvme*n* /dev/mmcblk*; do
+        [ "$dev" != "$label_device" ] || continue
+        try_live_source "$dev" && break
     done
 fi
-
-[ -n "$SOURCE_DEV" ] ||
-    die "no BGOS live media found"
-
-[ -f /live-source/live/rootfs.squashfs ] ||
-    die "missing /live/rootfs.squashfs on $SOURCE_DEV"
+[ -n "$SOURCE_DEV" ] || die "no verified BGOS live media found"
 
 # ---------- 5. Mount SquashFS ----------
 log "mounting squashfs (ro)"
@@ -235,17 +201,6 @@ mount --move \
 mount --bind \
     /live-source \
     /newroot/live/source
-
-# ---------- 9. Optional debug shell ----------
-for arg in $(cat /proc/cmdline); do
-    case "$arg" in
-        bgos.debug=1)
-            log "bgos.debug=1: entering shell"
-            log "type 'exit' to continue"
-            /bin/sh
-            ;;
-    esac
-done
 
 # ---------- 10. Preserve pseudo-filesystems across switch_root ----------
 for fs in dev proc sys; do

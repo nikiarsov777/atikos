@@ -13,8 +13,10 @@
 
 set -eu
 
-KVER="${KVER:-6.12.111}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$REPO_ROOT/kernel/version.sh"
+KVER="${KVER:-$BGOS_KERNEL_VERSION}"
+RTVER="${RTVER:-$BGOS_RT_VERSION}"
 WORKDIR="${WORKDIR:-$REPO_ROOT/build}"
 KIMG="$WORKDIR/linux-${KVER}/arch/x86/boot/bzImage"
 BASELINE="$REPO_ROOT/kernel/qemu/baseline.json"
@@ -116,7 +118,7 @@ if [ "$MODE" = "record" ]; then
   "host_kernel": "$HOST_KERN",
   "guest_arch": "x86_64",
   "profile": "qemu",
-  "kernel": "$KVER-rt21",
+  "kernel": "$KVER-$RTVER",
   "recorded_at": "$(date -Iseconds)",
   "cyclictest": {
     "args": "-q -l 20000 -p 80 -i 200 -m -D 10 -h 400",

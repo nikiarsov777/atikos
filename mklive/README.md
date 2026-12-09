@@ -5,16 +5,14 @@
 ## Пайплайн
 
 ```
-rootfs/bootstrap.sh (INCLUDE_DESKTOP=1)
-    │
-    ▼
-mklive/build-iso.sh
-    ├── inject live-overlay/ в rootfs
-    ├── install kernel + modules
-    ├── mksquashfs → build/rootfs.squashfs
-    ├── mklive/initramfs/build.sh → build/initramfs.img
-    ├── mklive/limine/install-limine.sh → stage ISO tree
-    └── xorriso → build/bgos-live.iso
+./build.sh
+    ├── kernel/build.sh → verified Linux + PREEMPT_RT build
+    ├── rootfs/bootstrap.sh (INCLUDE_DESKTOP=1)
+    ├── kernel/install-kernel.sh → rootfs boot files and modules
+    └── mklive/build-iso.sh
+        ├── Live overlay and SquashFS
+        ├── Limine and the Live and installed initramfs files
+        └── xorriso → build/bgos-live.iso
     │
     ▼
 dd → USB stick → bare-metal boot
@@ -24,7 +22,7 @@ dd → USB stick → bare-metal boot
 
 | Path | Purpose |
 |---|---|
-| `build-iso.sh` | Orchestrator; single entry point |
+| `build-iso.sh` | Packages the prepared rootfs and matching kernel into an ISO |
 | `initramfs/build.sh` | Сглобява busybox-based CPIO initramfs |
 | `initramfs/init` | PID 1 в initramfs — mount squashfs + overlay + switch_root |
 | `limine/limine.conf` | Bootloader config (generation-aware skeleton) |
@@ -33,6 +31,7 @@ dd → USB stick → bare-metal boot
 
 ## Изисквания на host
 
+- `gpgv` verifies Linux and RT signatures using the checked-in keyrings.
 - `xorriso`, `mksquashfs` (squashfs-tools), `mkfs.vfat` (dosfstools)
 - Void `busybox-static` (за initramfs) — идва от rootfs build
 - Limine — идва от rootfs (`runtime.list`)
@@ -56,3 +55,7 @@ dd → USB stick → bare-metal boot
 ## Status
 
 M5 in progress. Виж `docs/M5.md`.
+
+The Live initramfs embeds SHA-256 digests for the SquashFS and the files
+copied to disk by the installer. It checks them before using a candidate
+device. This check relies on the authenticity of the booted initramfs.

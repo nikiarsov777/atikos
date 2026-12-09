@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # mklive/initramfs/build.sh — сглобява BGOS live initramfs.
 #
-# Usage: ./mklive/initramfs/build.sh [ROOTFS] [OUT]
+# Usage: ./mklive/initramfs/build.sh [ROOTFS] [OUT] [KERNEL_RELEASE] [LIVE_MANIFEST]
 #   ROOTFS: source rootfs (за busybox, kernel modules)  default: build/rootfs
 #   OUT:    output CPIO gz file                          default: build/initramfs.img
 #
@@ -14,6 +14,8 @@ set -eu
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 ROOTFS="${1:-$REPO_ROOT/build/rootfs}"
 OUT="${2:-$REPO_ROOT/build/initramfs.img}"
+KERNEL_RELEASE="${3:-}"
+LIVE_MANIFEST="${4:-}"
 STAGING="$(mktemp -d)"
 trap 'rm -rf "$STAGING"' EXIT
 
@@ -43,7 +45,7 @@ cp "$BB_SRC" "$STAGING/bin/busybox"
 # Applet symlinks (essential subset за live init)
 for applet in sh ls cat cp mv rm mkdir mount umount modprobe insmod \
               blkid switch_root sleep printf grep sed awk cut tr \
-              mknod chroot exec test true false env dd findfs; do
+              mknod chroot exec test true false env dd findfs sha256sum; do
     ln -sf busybox "$STAGING/bin/$applet"
 done
 
@@ -75,7 +77,10 @@ done
 
 # ---------- 4. Kernel modules ----------
 KMOD_DIR=""
-if [ -d "$ROOTFS/lib/modules" ]; then
+if [ -n "$KERNEL_RELEASE" ]; then
+    KMOD_DIR="$ROOTFS/lib/modules/$KERNEL_RELEASE"
+    [ -d "$KMOD_DIR" ] || { echo "missing kernel modules: $KMOD_DIR" >&2; exit 1; }
+elif [ -d "$ROOTFS/lib/modules" ]; then
     KMOD_DIR="$(find "$ROOTFS/lib/modules" -maxdepth 1 -mindepth 1 -type d | head -1)"
 fi
 if [ -n "$KMOD_DIR" ] && [ -d "$KMOD_DIR" ]; then
@@ -106,6 +111,9 @@ fi
 # ---------- 5. Init script ----------
 log "installing /init"
 install -m 0755 "$REPO_ROOT/mklive/initramfs/init" "$STAGING/init"
+if [ -n "$LIVE_MANIFEST" ]; then
+    install -m 0644 "$LIVE_MANIFEST" "$STAGING/etc/bgos-live.sha256"
+fi
 
 # ---------- 6. Пакетиране: cpio + gzip ----------
 log "packing → $OUT"

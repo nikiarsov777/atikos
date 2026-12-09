@@ -1,173 +1,59 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# install-kernel.sh — install built BGOS kernel + modules into a rootfs dir.
-#
-# Usage:
-#   sudo ./kernel/install-kernel.sh <ROOTFS> [KVER] [RTVER]
-#
-# Example:
-#   sudo ./kernel/install-kernel.sh build/rootfs 6.12.111 rt21
-#
-# The kernel is installed as:
-#   /boot/vmlinuz-6.12.111-rt21
-#   /boot/System.map-6.12.111-rt21
-#   /boot/config-6.12.111-rt21
-#
-# Modules:
-#   /lib/modules/6.12.111-rt21/
+# Install built kernel files and modules into a rootfs.
+# Usage: ./kernel/install-kernel.sh <ROOTFS> [KVER] [RTVER]
 
 set -eu
 
-ROOTFS="${1:?rootfs dir required}"
-ROOTFS="$(cd "$ROOTFS" && pwd)"
-
-KVER="${2:-6.12.111}"
-RTVER="${3:-rt21}"
-
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WORKDIR="${WORKDIR:-$REPO_ROOT/build}"
+. "$REPO_ROOT/kernel/version.sh"
 
-KSRC="$WORKDIR/linux-${KVER}"
-FULLVER="${KVER}-${RTVER}"
+if [ "${1:-}" = --copy-staged ]; then
+    ROOTFS="$(cd "${2:?rootfs required}" && pwd)"
+    STAGE="${3:?staging directory required}"
+    RELEASE="${4:?kernel release required}"
+    case "$RELEASE" in
+        ''|*[!0-9a-zA-Z.+_-]*|.|..) exit 1 ;;
+    esac
+    [ -s "$STAGE/boot/vmlinuz-$RELEASE" ]
+    [ -d "$STAGE/lib/modules/$RELEASE/kernel" ]
+    install -d "$ROOTFS/boot" "$ROOTFS/lib/modules"
+    install -m 0644 "$STAGE/boot/"* "$ROOTFS/boot/"
+    rm -rf -- "$ROOTFS/lib/modules/$RELEASE"
+    cp -R -- "$STAGE/lib/modules/$RELEASE" "$ROOTFS/lib/modules/"
+    if command -v depmod >/dev/null 2>&1; then
+        depmod -a -b "$ROOTFS" "$RELEASE"
+    else
+        printf '%s\n' "Warning: depmod unavailable; module dependency files need to be generated." >&2
+    fi
+    exit 0
+fi
 
-log() {
-    printf '[install-kernel] %s\n' "$*"
+[ "$(id -u)" -ne 0 ] || {
+    echo "Run without sudo. Only copying the staged files may need elevation." >&2
+    exit 1
 }
-
-die() {
-    printf '[install-kernel] ERROR: %s\n' "$*" >&2
+ROOTFS="$(cd "${1:?rootfs required}" && pwd)"
+KVER="${2:-$BGOS_KERNEL_VERSION}"
+RTVER="${3:-$BGOS_RT_VERSION}"
+KSRC="${WORKDIR:-$REPO_ROOT/build}/linux-$KVER"
+RELEASE="$KVER-$RTVER"
+[ "$(make -s -C "$KSRC" kernelrelease)" = "$RELEASE" ] || {
+    echo "Kernel release mismatch for $KSRC" >&2
     exit 1
 }
 
-# ---------------------------------------------------------------------------
-# Preflight
-# ---------------------------------------------------------------------------
+STAGE=$(mktemp -d)
+trap 'rm -rf -- "$STAGE"' EXIT
+trap 'exit 1' HUP INT TERM
+install -Dm0644 "$KSRC/arch/x86/boot/bzImage" "$STAGE/boot/vmlinuz-$RELEASE"
+install -Dm0644 "$KSRC/.config" "$STAGE/boot/config-$RELEASE"
+install -Dm0644 "$KSRC/System.map" "$STAGE/boot/System.map-$RELEASE"
+make -C "$KSRC" modules_install INSTALL_MOD_PATH="$STAGE"
+rm -f -- "$STAGE/lib/modules/$RELEASE/build" "$STAGE/lib/modules/$RELEASE/source"
 
-[ -d "$ROOTFS" ] ||
-    die "not a directory: $ROOTFS"
-
-[ -d "$KSRC" ] ||
-    die "kernel source not found: $KSRC"
-
-[ -f "$KSRC/arch/x86/boot/bzImage" ] ||
-    die "kernel not built: $KSRC/arch/x86/boot/bzImage"
-
-[ -f "$KSRC/.config" ] ||
-    die "kernel .config missing: $KSRC/.config"
-
-[ -f "$KSRC/System.map" ] ||
-    log "WARN: System.map missing"
-
-# ---------------------------------------------------------------------------
-# Verify kernel release
-# ---------------------------------------------------------------------------
-
-KERNEL_RELEASE="$(
-    make -s -C "$KSRC" kernelrelease
-)"
-
-log "kernel source: $KSRC"
-log "kernelrelease: $KERNEL_RELEASE"
-log "expected:     $FULLVER"
-
-if [ "$KERNEL_RELEASE" != "$FULLVER" ]; then
-    die "kernelrelease mismatch: got '$KERNEL_RELEASE', expected '$FULLVER'"
-fi
-
-# ---------------------------------------------------------------------------
-# Install kernel artifacts
-# ---------------------------------------------------------------------------
-
-log "installing kernel artifacts"
-
-mkdir -p "$ROOTFS/boot"
-
-install -Dm644 \
-    "$KSRC/arch/x86/boot/bzImage" \
-    "$ROOTFS/boot/vmlinuz-$FULLVER"
-
-if [ -f "$KSRC/System.map" ]; then
-    install -Dm644 \
-        "$KSRC/System.map" \
-        "$ROOTFS/boot/System.map-$FULLVER"
-fi
-
-install -Dm644 \
-    "$KSRC/.config" \
-    "$ROOTFS/boot/config-$FULLVER"
-
-log "installed:"
-log "  $ROOTFS/boot/vmlinuz-$FULLVER"
-log "  $ROOTFS/boot/config-$FULLVER"
-
-# ---------------------------------------------------------------------------
-# Remove stale module tree for this exact kernel version
-# ---------------------------------------------------------------------------
-
-MODROOT="$ROOTFS/lib/modules/$FULLVER"
-
-if [ -d "$MODROOT" ]; then
-    log "removing previous module tree: $MODROOT"
-    rm -rf "$MODROOT"
-fi
-
-# ---------------------------------------------------------------------------
-# Install modules
-# ---------------------------------------------------------------------------
-
-log "installing modules → $MODROOT"
-
-make -C "$KSRC" \
-    modules_install \
-    INSTALL_MOD_PATH="$ROOTFS"
-
-[ -d "$MODROOT" ] ||
-    die "modules_install did not create $MODROOT"
-
-# ---------------------------------------------------------------------------
-# depmod
-# ---------------------------------------------------------------------------
-
-if command -v depmod >/dev/null 2>&1; then
-    log "running depmod"
-
-    depmod \
-        -a \
-        -b "$ROOTFS" \
-        "$FULLVER"
-
-    log "depmod OK"
+if [ -w "$ROOTFS" ] && [ -O "$ROOTFS" ]; then
+    "$0" --copy-staged "$ROOTFS" "$STAGE" "$RELEASE"
 else
-    log "WARN: host depmod unavailable"
-    log "      module dependency metadata will need to be generated later"
+    sudo "$0" --copy-staged "$ROOTFS" "$STAGE" "$RELEASE"
 fi
-
-# ---------------------------------------------------------------------------
-# Verify critical Live ISO modules
-# ---------------------------------------------------------------------------
-
-log "checking critical Live ISO modules"
-
-for module in \
-    kernel/drivers/block/loop.ko \
-    kernel/drivers/usb/storage/usb-storage.ko \
-    kernel/drivers/usb/storage/uas.ko
-do
-    if [ -f "$MODROOT/$module" ]; then
-        log "  OK: $module"
-    else
-        log "  INFO: $module not present (may be built-in)"
-    fi
-done
-
-# ---------------------------------------------------------------------------
-# Final report
-# ---------------------------------------------------------------------------
-
-MODSIZE="$(du -sh "$MODROOT" 2>/dev/null | cut -f1)"
-
-log "kernel installed successfully"
-log "  version: $FULLVER"
-log "  modules: $MODROOT"
-log "  size:    $MODSIZE"
-

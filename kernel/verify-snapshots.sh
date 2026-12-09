@@ -6,13 +6,20 @@
 
 set -eu
 
-KVER="${KVER:-6.12.111}"
-RTVER="${RTVER:-rt21}"
-
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$REPO_ROOT/kernel/version.sh"
+KVER="${KVER:-$BGOS_KERNEL_VERSION}"
+RTVER="${RTVER:-$BGOS_RT_VERSION}"
+
 PROFILES_DIR="$REPO_ROOT/kernel/config/fragments/profiles"
 SNAP_DIR="$REPO_ROOT/kernel/config/snapshots/${KVER}-${RTVER}"
-BUILD_KDIR="${WORKDIR:-$REPO_ROOT/build}/linux-${KVER}"
+BUILD_CACHE="${WORKDIR:-$REPO_ROOT/build}"
+mkdir -p "$BUILD_CACHE"
+BUILD_CACHE="$(cd "$BUILD_CACHE" && pwd)"
+SNAPSHOT_WORKDIR=$(mktemp -d "$BUILD_CACHE/.snapshots.XXXXXXXX")
+trap 'rm -rf -- "$SNAPSHOT_WORKDIR"' EXIT
+trap 'exit 1' HUP INT TERM
+BUILD_KDIR="$SNAPSHOT_WORKDIR/linux-${KVER}"
 
 drift=0
 for pf in "$PROFILES_DIR"/*.config; do
@@ -20,7 +27,8 @@ for pf in "$PROFILES_DIR"/*.config; do
     snap="$SNAP_DIR/bgos-$p.config"
     [ -f "$snap" ] || { echo "MISSING snapshot: $snap"; drift=1; continue; }
 
-    SKIP_MODULES=1 "$REPO_ROOT/kernel/build.sh" -p "$p" -k "$KVER" -r "$RTVER" >/dev/null
+    WORKDIR="$SNAPSHOT_WORKDIR" KERNEL_DOWNLOAD_DIR="${KERNEL_DOWNLOAD_DIR:-$BUILD_CACHE}" \
+        CONFIG_ONLY=1 "$REPO_ROOT/kernel/build.sh" -p "$p" -k "$KVER" -r "$RTVER" >/dev/null
 
     if diff -q "$BUILD_KDIR/.config" "$snap" >/dev/null 2>&1; then
         echo "OK    $p"

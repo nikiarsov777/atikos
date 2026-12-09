@@ -8,8 +8,10 @@
 
 set -eu
 
-KVER="${1:-6.12.111}"
-WORKDIR="${WORKDIR:-$(pwd)/build}"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$REPO_ROOT/kernel/version.sh"
+KVER="${1:-$BGOS_KERNEL_VERSION}"
+WORKDIR="${WORKDIR:-$REPO_ROOT/build}"
 KIMG="$WORKDIR/linux-${KVER}/arch/x86/boot/bzImage"
 INITRD="$WORKDIR/initramfs.cpio.gz"
 

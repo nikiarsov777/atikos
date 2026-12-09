@@ -7,8 +7,9 @@
 
 set -eu
 
-KVER="${KVER:-6.12.111}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$REPO_ROOT/kernel/version.sh"
+KVER="${KVER:-$BGOS_KERNEL_VERSION}"
 KIMG="$REPO_ROOT/build/linux-${KVER}/arch/x86/boot/bzImage"
 IMG="$REPO_ROOT/build/rootfs.img"
 

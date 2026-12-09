@@ -87,12 +87,9 @@ if [ ! -x "$ROOTFS/usr/bin/efibootmgr" ]; then
 fi
 
 # --- 2. Kernel ---
-if [ ! -d "$ROOTFS/boot" ] ||
-   ! ls "$ROOTFS/boot"/vmlinuz* >/dev/null 2>&1
-then
-    log "kernel not in rootfs → install-kernel.sh"
-    $SUDO "$REPO_ROOT/kernel/install-kernel.sh" "$ROOTFS"
-fi
+. "$REPO_ROOT/kernel/version.sh"
+KIMG="$ROOTFS/boot/vmlinuz-$BGOS_KERNEL_RELEASE"
+[ -s "$KIMG" ] || die "missing $KIMG; run ./build.sh to build and install this kernel"
 
 # --- 3. Live overlay ---
 log "injecting live-overlay/"
@@ -125,6 +122,10 @@ $SUDO chown 1000:1000 \
 # --- 4. Squashfs ---
 log "building squashfs → $SQUASHFS"
 
+# The Live image uses the bgos account. Discard any inherited root verifier
+# before packaging, including when rebuilding from an existing rootfs.
+$SUDO usermod -R "$ROOTFS" -p '!' root
+
 rm -f "$SQUASHFS"
 
 $SUDO mksquashfs "$ROOTFS" "$SQUASHFS" \
@@ -136,40 +137,15 @@ $SUDO mksquashfs "$ROOTFS" "$SQUASHFS" \
 
 log "  squashfs size: $(du -h "$SQUASHFS" | cut -f1)"
 
-# --- 5. Initramfs ---
-log "building initramfs"
-
-"$REPO_ROOT/mklive/initramfs/build.sh" \
-    "$ROOTFS" \
-    "$INITRAMFS"
-
-[ -s "$INITRAMFS" ] ||
-    die "initramfs was not created"
-
-# --- 6. Stage ISO tree ---
+# --- 5. Stage ISO tree ---
 log "staging ISO tree: $ISO_TREE"
 
 $SUDO rm -rf "$ISO_TREE"
-
-mkdir -p \
-    "$ISO_TREE/boot" \
-    "$ISO_TREE/live"
-
-# Kernel
-KIMG="$(ls "$ROOTFS"/boot/vmlinuz* 2>/dev/null | head -1)"
-
-[ -n "$KIMG" ] ||
-    die "no vmlinuz in $ROOTFS/boot/"
-
-log "kernel: $KIMG"
+mkdir -p "$ISO_TREE/boot" "$ISO_TREE/live"
 
 cp "$KIMG" "$ISO_TREE/boot/vmlinuz"
-
-# Initramfs
-log "installing initramfs"
-
-cp "$INITRAMFS" \
-    "$ISO_TREE/boot/initramfs"
+"$REPO_ROOT/mklive/initramfs/build.sh" \
+    "$ROOTFS" "$ISO_TREE/boot/install-initramfs" "$BGOS_KERNEL_RELEASE"
 
 # Squashfs
 log "installing rootfs.squashfs"
@@ -197,6 +173,19 @@ log "installing Limine"
 
 log "Limine configuration:"
 sed 's/^/[build-iso]   /' "$ISO_TREE/boot/limine/limine.conf"
+
+# Hash the exact staged media files. The manifest lives inside the booted
+# initramfs, so another device cannot replace it along with the payload.
+MANIFEST=$(mktemp)
+trap 'rm -f -- "$MANIFEST"' EXIT
+(
+    cd "$ISO_TREE"
+    sha256sum live/rootfs.squashfs boot/vmlinuz boot/install-initramfs \
+        boot/limine/limine-bios.sys EFI/BOOT/BOOTX64.EFI
+) > "$MANIFEST"
+"$REPO_ROOT/mklive/initramfs/build.sh" \
+    "$ROOTFS" "$INITRAMFS" "$BGOS_KERNEL_RELEASE" "$MANIFEST"
+cp "$INITRAMFS" "$ISO_TREE/boot/initramfs"
 
 # --- 8. xorriso: hybrid BIOS + UEFI ISO ---
 log "generating ISO → $ISO_OUT"

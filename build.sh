@@ -6,6 +6,11 @@ ROOTFS="$REPO_ROOT/build/rootfs"
 ISO_OUT="$REPO_ROOT/build/bgos-live.iso"
 
 cd "$REPO_ROOT"
+mkdir -p "$REPO_ROOT/build"
+KERNEL_WORKDIR=$(mktemp -d "$REPO_ROOT/build/kernel-release.XXXXXXXX")
+trap 'rm -rf -- "$KERNEL_WORKDIR"' EXIT
+WORKDIR="$KERNEL_WORKDIR" KERNEL_DOWNLOAD_DIR="$REPO_ROOT/build" \
+    "$REPO_ROOT/kernel/build.sh"
 
 printf '[build] removing previous ISO so a failed build cannot leave a stale image\n'
 sudo rm -f -- "$ISO_OUT"
@@ -52,7 +57,7 @@ while (( BOOTSTRAP_ATTEMPT <= BOOTSTRAP_MAX_ATTEMPTS )); do
 done
 
 printf '[build] installing BGOS kernel into rootfs\n'
-sudo "$REPO_ROOT/kernel/install-kernel.sh" "$ROOTFS"
+WORKDIR="$KERNEL_WORKDIR" "$REPO_ROOT/kernel/install-kernel.sh" "$ROOTFS"
 
 printf '[build] building live ISO\n'
 sudo "$REPO_ROOT/mklive/build-iso.sh"
