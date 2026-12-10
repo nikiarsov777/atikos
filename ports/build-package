@@ -10,7 +10,7 @@ case "$version" in
 esac
 case "$alias" in
     joe|mc|ncmpcpp|cmus|aerc|neomutt|meli) terminal=true ;;
-    thunar|mupdf|imv|mpv|mako|claws-mail) terminal=false ;;
+    thunar|mupdf|imv|mpv|mako|claws-mail|nginx|lighttpd|h2o) terminal=false ;;
     zathura)
         terminal=false
         plugin_source=$(cd "${4:?PDF plugin source directory required}" && pwd)
@@ -82,12 +82,18 @@ elif [ "$alias" = meli ]; then
         install -Dm644 "$manpage" "$package/share/man/man${manpage##*.}/${manpage##*/}"
     done
     install -Dm644 COPYING "$package/share/licenses/meli/COPYING"
-elif [ "$alias" = imv ] || [ "$alias" = mpv ] || [ "$alias" = mako ] ||
+elif [ "$alias" = h2o ]; then
+    cmake -S . -B "$work/cmake" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="/port/$name" -DWITHOUT_LIBS=ON -DWITH_MRUBY=OFF
+    cmake --build "$work/cmake" --parallel 1 --target h2o
+    DESTDIR="$work/stage" cmake --install "$work/cmake"
+elif [ "$alias" = imv ] || [ "$alias" = mpv ] || [ "$alias" = mako ] || [ "$alias" = lighttpd ] ||
     { [ "$alias" = thunar ] && [ -f meson.build ]; }; then
     case "$alias" in
         imv) set -- -Db_ndebug=false -Dtest=disabled ;;
         mpv) set -- -Dwayland=enabled -Degl-wayland=enabled -Dpulse=enabled -Dalsa=enabled ;;
         mako) set -- -Dsd-bus-provider=basu -Dicons=enabled -Dman-pages=enabled ;;
+        lighttpd) set -- --sbindir=bin -Dwith_openssl=true -Dwith_pcre2=true -Dwith_zlib=enabled ;;
         thunar) set -- ;;
     esac
     meson setup "$work/meson" --prefix="/port/$name" --wrap-mode=nodownload "$@"
@@ -110,6 +116,12 @@ else
             set -- --disable-static --disable-python-plugin --disable-perl-plugin \
                 --enable-enchant --enable-gnutls --enable-libetpan
             ;;
+        nginx)
+            set -- --sbin-path="/port/$name/libexec/nginx" \
+                --conf-path="/port/$name/etc/nginx.conf" \
+                --error-log-path=/dev/stderr --pid-path=nginx.pid \
+                --with-http_ssl_module --with-http_v2_module
+            ;;
         thunar)
             set -- --enable-gio-unix --enable-gudev --enable-exif --enable-notifications \
                 --disable-introspection --disable-gtk-doc
@@ -119,6 +131,19 @@ else
     ./configure --prefix="/port/$name" "$@"
     make -j1
     make -j1 install DESTDIR="$work/stage"
+fi
+case "$alias" in
+    nginx|lighttpd|h2o)
+        mkdir -p "$package/etc" "$package/share/www"
+        sed "s|@PREFIX@|/port/$name|g" "$repo/ports/http/$alias.conf" > "$package/etc/$alias.conf"
+        printf '<!doctype html><title>%s</title><p>%s is running.</p>\n' "$alias" "$alias" \
+            > "$package/share/www/index.html"
+        ;;
+esac
+if [ "$alias" = nginx ]; then
+    mkdir -p "$package/bin"
+    sed "s|@PREFIX@|/port/$name|g" "$repo/ports/http/nginx-launch" > "$package/bin/nginx"
+    chmod 755 "$package/bin/nginx"
 fi
 [ -x "$package/bin/$alias" ]
 if [ -d "$package/share/glib-2.0/schemas" ]; then
@@ -139,6 +164,8 @@ service_args = {
     "thunar": ["--daemon"],
     "mpv": ["--idle=yes", "--force-window=immediate", "--no-terminal"],
     "aerc": ["--no-ipc"],
+    "lighttpd": ["-D", "-f", f"/port/{name}/etc/lighttpd.conf"],
+    "h2o": ["-m", "worker", "-c", f"/port/{name}/etc/h2o.conf"],
 }
 with (store.parent / ".port-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)

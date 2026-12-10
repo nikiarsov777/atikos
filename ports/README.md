@@ -29,6 +29,23 @@ built without that port use the Void mako package and Sway autostart.
 After reboot, if the saved session values are stale, run `port ignite off NAME`
 and activate the package again from the current desktop session.
 
+## Local web servers
+
+`sudo port ignite on nginx`, `sudo port ignite on lighttpd`, and
+`sudo port ignite on h2o` start foreground services as the invoking user.
+Their bundled configurations serve static files from `share/www` inside the
+package and listen on loopback.
+
+| Port package | Default address |
+| --- | --- |
+| nginx | `http://127.0.0.1:8080/` |
+| lighttpd | `http://127.0.0.1:8081/` |
+| h2o | `http://127.0.0.1:8082/` |
+
+The configuration for each server is in its package under `etc`.
+nginx keeps its PID file and temporary files under
+`~/.cache/bgos/nginx-VERSION` for the user who starts it.
+
 ## Building the packages
 
 Use an unprivileged user in a BGOS development environment. Install the upstream
@@ -50,6 +67,9 @@ then run the build commands from the BGOS checkout.
 ./ports/build-package neomutt VERSION /path/to/neomutt-source
 ./ports/build-package meli VERSION /path/to/meli-source
 ./ports/build-package claws-mail VERSION /path/to/claws-mail-source
+./ports/build-package nginx VERSION /path/to/nginx-source
+./ports/build-package lighttpd VERSION /path/to/lighttpd-source
+./ports/build-package h2o VERSION /path/to/h2o-source
 ```
 
 Use the release version in place of VERSION. Each build uses one build job
@@ -64,7 +84,9 @@ Void build root with the toolchain and development libraries. The source
 directory holds the release archives for JOE 4.8, Thunar 4.20.10, Midnight
 Commander 4.8.33, Zathura 2026.10.23, zathura-pdf-poppler 2026.07.18, MuPDF
 1.28.0, imv 5.0.1, ncmpcpp 0.10.1, cmus 2.12.0, mpv 0.42.0, mako 1.11.0,
-aerc 0.22.1, NeoMutt 20260616, meli 0.8.13, and Claws Mail 4.4.0.
+aerc 0.22.1, NeoMutt 20260616, meli 0.8.13, Claws Mail 4.4.0,
+nginx 1.30.9, lighttpd 1.4.85, and H2O 2.3.0-dev at upstream commit
+`52a347613224200d184b8272815bc5fa8cdd5878`.
 The archive names and checksums are in `build-local`. Install
 the Zathura and zathura-pdf-poppler build dependencies from Void, with
 SyncTeX optional, and the MuPDF development libraries for OpenGL, X11,
@@ -84,6 +106,9 @@ extracted source directories using the Void toolchain and point
 for aerc and `cargo fetch --locked` for meli. NeoMutt uses ncurses, OpenSSL,
 GPGME, libnotmuch, SASL, SQLite and the DocBook toolchain. Claws Mail uses GTK
 3, GnuTLS and libetpan.
+
+The web server builds use the OpenSSL and zlib development libraries.
+nginx and lighttpd also use PCRE2. H2O uses CMake and Ninja.
 
 The `/port/.ignited.json` state survives restart on an installed system.
 Void's early boot hook removes expired activations before runit starts them.
