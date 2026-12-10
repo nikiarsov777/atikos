@@ -1,0 +1,39 @@
+digraph FilesystemLayout {
+    rankdir=LR;
+    bgcolor="white";
+    node [fontname="DejaVu Sans Mono", fontsize=10];
+    edge [color="#555555"];
+
+    subgraph cluster_disk {
+        label="Disk (GPT)";
+        style="rounded,dashed"; fontname="DejaVu Sans";
+        esp [shape=folder, label="/boot/efi (FAT32)\nLimine EFI stub", style="filled", fillcolor="#D8DEE9"];
+        boot [shape=folder, label="/boot (ext4)\nbzImage · initramfs · limine.conf", style="filled", fillcolor="#D8DEE9"];
+        btrfs [shape=folder, label="btrfs top-level", style="filled", fillcolor="#88C0D0"];
+    }
+
+    subgraph cluster_subvol {
+        label="btrfs subvolumes (rollback-aware)";
+        style="rounded,dashed"; fontname="DejaVu Sans";
+        root [shape=folder, label="@         → /\nread-only roots via snapshots", style="filled", fillcolor="#8FBCBB"];
+        home [shape=folder, label="@home     → /home\nuser data", style="filled", fillcolor="#8FBCBB"];
+        var [shape=folder, label="@var      → /var\nmutable state (logs, xbps db)", style="filled", fillcolor="#8FBCBB"];
+        port [shape=folder, label="@port     → /port\npre-compiled software only", style="filled", fillcolor="#A3BE8C"];
+        varport [shape=folder, label="@varlibport → /var/lib/port\ncatalog.json · ignited.json", style="filled", fillcolor="#A3BE8C"];
+        snapshots [shape=folder, label="@snapshots → /.snapshots\ngeneration history", style="filled", fillcolor="#EBCB8B"];
+    }
+
+    subgraph cluster_ephemeral {
+        label="tmpfs / ephemeral";
+        style="rounded,dashed"; fontname="DejaVu Sans";
+        run [shape=folder, label="/run (tmpfs)\nport.lock · runsv state", style="filled", fillcolor="#D08770"];
+        tmp [shape=folder, label="/tmp (tmpfs)", style="filled", fillcolor="#D08770"];
+    }
+
+    btrfs -> root;
+    btrfs -> home;
+    btrfs -> var;
+    btrfs -> port;
+    btrfs -> varport;
+    btrfs -> snapshots;
+}

@@ -1,0 +1,64 @@
+digraph BuildPipeline {
+    rankdir=TB;
+    bgcolor="white";
+    node [fontname="DejaVu Sans", fontsize=10];
+    edge [fontname="DejaVu Sans", fontsize=9, color="#555555"];
+
+    subgraph cluster_inputs {
+        label="Inputs (repo)";
+        style="rounded,dashed";
+        fragments [shape=folder, label="kernel/config/fragments/\nbase · x86_64 · rt · security · ...", fillcolor="#D8DEE9", style="filled"];
+        sources [shape=folder, label="build/port-local/sources/\n18 upstream tarballs + checksums", fillcolor="#D8DEE9", style="filled"];
+        baselists [shape=folder, label="packages/base/*.list\nruntime · bootstrap · graphics · dev", fillcolor="#D8DEE9", style="filled"];
+    }
+
+    subgraph cluster_void {
+        label="Void build root (dev machine only)";
+        style="rounded,filled"; fillcolor="#FFF5CC";
+        bootstrap [shape=box, label="ports/bootstrap-void-root.sh\n(Docker → xbps-install base + devel)", style="filled", fillcolor="#EBCB8B"];
+        voidroot [shape=cylinder, label="build/void-root/\ngcc · meson · pnpm · go · rust", style="filled", fillcolor="#EBCB8B"];
+    }
+
+    subgraph cluster_kernel {
+        label="Kernel pipeline";
+        style="rounded,filled"; fillcolor="#E5E9F0";
+        kbuild [shape=box, label="kernel/build.sh\n-p generic|qemu", style="filled", fillcolor="#88C0D0"];
+        kimage [shape=component, label="bzImage + modules\n6.12.119-rt25", style="filled", fillcolor="#88C0D0"];
+    }
+
+    subgraph cluster_ports_build {
+        label="Ports pipeline";
+        style="rounded,filled"; fillcolor="#E5F3D8";
+        buildlocal [shape=box, label="ports/build-local\n(bwrap sandbox on voidroot)", style="filled", fillcolor="#A3BE8C"];
+        buildpkg [shape=box, label="ports/build-package\nper-alias recipe", style="filled", fillcolor="#A3BE8C"];
+        portout [shape=folder, label="build/ports/\n<name>/bin/<alias>\n+ catalog.json", style="filled", fillcolor="#A3BE8C"];
+    }
+
+    subgraph cluster_rootfs {
+        label="Rootfs + ISO";
+        style="rounded,filled"; fillcolor="#F0E0E0";
+        bootstraprootfs [shape=box, label="rootfs/bootstrap.sh\n(Docker + xbps)", style="filled", fillcolor="#D08770"];
+        rebrand [shape=box, label="rootfs/rebrand.sh\nBGOS identity + port install", style="filled", fillcolor="#D08770"];
+        rootfs [shape=folder, label="build/rootfs/", style="filled", fillcolor="#D08770"];
+        mkimage [shape=box, label="rootfs/mkimage.sh\nmklive → squashfs", style="filled", fillcolor="#BF616A"];
+        iso [shape=component, label="build/bgos-live.iso", style="filled", fillcolor="#BF616A"];
+    }
+
+    fragments -> kbuild;
+    kbuild -> kimage;
+
+    sources -> bootstrap;
+    bootstrap -> voidroot;
+    sources -> buildlocal;
+    voidroot -> buildlocal;
+    buildlocal -> buildpkg;
+    buildpkg -> portout;
+
+    baselists -> bootstraprootfs;
+    bootstraprootfs -> rootfs;
+    rootfs -> rebrand;
+    portout -> rebrand [label="ports/install-rootfs.sh"];
+    kimage -> rebrand [label="install kernel"];
+    rebrand -> mkimage;
+    mkimage -> iso;
+}

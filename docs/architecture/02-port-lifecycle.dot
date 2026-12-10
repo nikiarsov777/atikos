@@ -1,0 +1,60 @@
+digraph PortLifecycle {
+    rankdir=LR;
+    bgcolor="white";
+    node [fontname="DejaVu Sans", fontsize=10];
+    edge [fontname="DejaVu Sans", fontsize=9, color="#555555"];
+
+    user [shape=oval, label="User", fillcolor="#ECEFF4", style="filled"];
+
+    subgraph cluster_cli {
+        label="port CLI (Python)";
+        style="rounded,filled"; fillcolor="#E5E9F0"; fontname="DejaVu Sans"; fontsize=10;
+        search [shape=box, label="port search\nport list / status / info", style="filled", fillcolor="#88C0D0"];
+        ignite_on [shape=box, label="sudo port ignite on\n[HOURS] NAME", style="filled", fillcolor="#8FBCBB"];
+        ignite_off [shape=box, label="sudo port ignite off NAME", style="filled", fillcolor="#8FBCBB"];
+    }
+
+    subgraph cluster_state {
+        label="State";
+        style="rounded,dashed"; fontname="DejaVu Sans"; fontsize=10;
+        catalog [shape=cylinder, label="/var/lib/port/catalog.json", fillcolor="#D8DEE9", style="filled"];
+        ignited [shape=cylinder, label="/var/lib/port/ignited.json", fillcolor="#D8DEE9", style="filled"];
+        lock [shape=note, label="/run/port.lock\n(flock)", fillcolor="#ECEFF4", style="filled"];
+    }
+
+    subgraph cluster_system {
+        label="System effects";
+        style="rounded,dashed"; fontname="DejaVu Sans"; fontsize=10;
+        symlink [shape=box, label="/usr/bin/<alias>\n→ /port/<name>/bin/<alias>", fillcolor="#A3BE8C", style="filled"];
+        service [shape=box, label="/etc/sv/service.<alias>/run\n→ port _run <alias>", fillcolor="#A3BE8C", style="filled"];
+        enabled [shape=box, label="/var/service/service.<alias>\n(runsv supervised)", fillcolor="#A3BE8C", style="filled"];
+    }
+
+    subgraph cluster_reaper {
+        label="portd (runit supervisor) + rc.local";
+        style="rounded,filled"; fillcolor="#FFF5CC"; fontname="DejaVu Sans"; fontsize=10;
+        watch [shape=box, label="port _watch\n(loop 5s)", style="filled", fillcolor="#EBCB8B"];
+        boot [shape=box, label="port _boot\n(from rc.local, pre-runit)", style="filled", fillcolor="#EBCB8B"];
+    }
+
+    user -> search;
+    user -> ignite_on;
+    user -> ignite_off;
+
+    search -> catalog [style="dashed"];
+
+    ignite_on -> catalog [label="resolve"];
+    ignite_on -> ignited [label="append record", color="#5E81AC"];
+    ignite_on -> symlink [color="#5E81AC"];
+    ignite_on -> service [color="#5E81AC"];
+    ignite_on -> enabled [color="#5E81AC"];
+    ignite_on -> lock [style="dashed"];
+
+    ignite_off -> ignited [label="mark stopping", color="#BF616A"];
+    ignite_off -> enabled [label="sv force-stop\nunlink", color="#BF616A"];
+    ignite_off -> service [label="rm -rf", color="#BF616A"];
+    ignite_off -> symlink [label="unlink", color="#BF616A"];
+
+    watch -> ignited [label="expired?\n→ extinguish", color="#D08770"];
+    boot -> ignited [label="sweep stale\nat boot", color="#D08770"];
+}

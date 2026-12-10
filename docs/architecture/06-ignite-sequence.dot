@@ -1,0 +1,39 @@
+digraph IgniteSequence {
+    rankdir=TB;
+    bgcolor="white";
+    node [fontname="DejaVu Sans", fontsize=10];
+    edge [fontname="DejaVu Sans", fontsize=9];
+
+    start [shape=oval, label="sudo port ignite on [HOURS] NAME", fillcolor="#ECEFF4", style="filled"];
+    lock [shape=box, label="flock /run/port.lock", fillcolor="#D8DEE9", style="filled,rounded"];
+    reconcile [shape=box, label="reconcile (expire stale)", fillcolor="#D8DEE9", style="filled,rounded"];
+    resolve [shape=box, label="resolve NAME → catalog entry\n(exactly one match)", fillcolor="#88C0D0", style="filled,rounded"];
+    check_bin [shape=diamond, label="target binary\nin /port/<name>/bin?", fillcolor="#8FBCBB", style="filled"];
+    prev [shape=diamond, label="alias already ignited?", fillcolor="#8FBCBB", style="filled"];
+    same_ver [shape=diamond, label="same name?", fillcolor="#8FBCBB", style="filled"];
+    refresh [shape=box, label="update ignit-off\n(refresh deadline)", fillcolor="#A3BE8C", style="filled,rounded"];
+    reject [shape=box, label="reject: Extinguish\nthe existing version first", fillcolor="#BF616A", style="filled,rounded"];
+    reject2 [shape=box, label="reject: Existing system entry", fillcolor="#BF616A", style="filled,rounded"];
+    check_slots [shape=diamond, label="/usr/bin · service dir · enable\nall free?", fillcolor="#8FBCBB", style="filled"];
+    mark [shape=box, label="append record (stopping=true)\natomic save", fillcolor="#EBCB8B", style="filled,rounded"];
+    svc [shape=box, label="mktemp → write run script → rename\nto /etc/sv/service.<alias>", fillcolor="#EBCB8B", style="filled,rounded"];
+    link [shape=box, label="symlink /usr/bin/<alias>\n→ /port/<name>/bin/<alias>", fillcolor="#EBCB8B", style="filled,rounded"];
+    enable [shape=box, label="symlink in runsvdir/default\n(runsv picks up)", fillcolor="#EBCB8B", style="filled,rounded"];
+    clear [shape=box, label="clear stopping flag\natomic save", fillcolor="#A3BE8C", style="filled,rounded"];
+    done [shape=oval, label="runit starts service\nport _run <alias>", fillcolor="#A3BE8C", style="filled"];
+    runerr [shape=box, label="OSError / ValueError:\nmark stopping · reconcile · raise", fillcolor="#BF616A", style="filled,rounded"];
+
+    start -> lock -> reconcile -> resolve -> check_bin;
+    check_bin -> prev [label="yes"];
+    check_bin -> reject2 [label="no / outside\npackage"];
+    prev -> same_ver [label="yes"];
+    prev -> check_slots [label="no"];
+    same_ver -> refresh [label="yes"];
+    same_ver -> reject [label="no"];
+    check_slots -> mark [label="yes"];
+    check_slots -> reject2 [label="no"];
+    mark -> svc -> link -> enable -> clear -> done;
+    svc -> runerr [label="any failure", style="dashed", color="#BF616A"];
+    link -> runerr [style="dashed", color="#BF616A"];
+    enable -> runerr [style="dashed", color="#BF616A"];
+}

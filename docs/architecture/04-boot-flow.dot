@@ -1,0 +1,29 @@
+digraph BootFlow {
+    rankdir=TB;
+    bgcolor="white";
+    node [shape=box, style="filled,rounded", fontname="DejaVu Sans", fontsize=10];
+    edge [fontname="DejaVu Sans", fontsize=9];
+
+    firmware [label="UEFI / BIOS firmware", fillcolor="#ECEFF4"];
+    limine [label="Limine stage 2\n/boot/limine.conf", fillcolor="#D8DEE9"];
+    cmdline [label="Kernel cmdline\npreempt=full · threadirqs · isolcpus · nohz_full\nrcu_nocbs · mitigations=off · nowatchdog", fillcolor="#D8DEE9", shape=note];
+    kernel [label="Linux 6.12.119-rt25\ndecompress bzImage", fillcolor="#88C0D0"];
+    initramfs [label="initramfs\nbusybox · btrfs / dm-crypt / lvm", fillcolor="#8FBCBB"];
+    pivot [label="pivot_root → btrfs @\nmount @home @var @port @snapshots", fillcolor="#8FBCBB"];
+    stage1 [label="/etc/runit/1 (one-shot)\nfsck · rc.local → port _boot\nhostname · devtmpfs · swap", fillcolor="#A3BE8C"];
+    stage2 [label="/etc/runit/2 (supervise)\nrunsvdir /var/service", fillcolor="#A3BE8C"];
+    services [label="runsv per service\neudev · seatd · dbus · dhcpcd · sshd · portd", fillcolor="#EBCB8B"];
+    tty [label="agetty tty1 (autologin bgos)\n→ Sway auto-start", fillcolor="#D08770"];
+    session [label="Sway session\nWaybar · mako · fuzzel · foot", fillcolor="#D08770"];
+
+    firmware -> limine;
+    limine -> cmdline [style="dashed"];
+    limine -> kernel;
+    kernel -> initramfs;
+    initramfs -> pivot;
+    pivot -> stage1;
+    stage1 -> stage2;
+    stage2 -> services;
+    services -> tty;
+    tty -> session;
+}

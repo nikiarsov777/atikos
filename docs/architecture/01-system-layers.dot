@@ -1,0 +1,58 @@
+digraph SystemLayers {
+    rankdir=TB;
+    bgcolor="white";
+    node [shape=box, style="filled,rounded", fontname="DejaVu Sans", fontsize=11];
+    edge [fontname="DejaVu Sans", fontsize=9, color="#555555"];
+
+    subgraph cluster_hw {
+        label="Hardware (x86_64, UEFI/BIOS)";
+        style="dashed"; color="#888888"; fontname="DejaVu Sans"; fontsize=11;
+        hw [label="CPU · Memory · Disks · DRM · Audio · NIC", fillcolor="#ECEFF4"];
+    }
+
+    subgraph cluster_boot {
+        label="Boot";
+        style="dashed"; color="#888888"; fontname="DejaVu Sans"; fontsize=11;
+        limine [label="Limine bootloader\n(BIOS + UEFI, one config)", fillcolor="#D8DEE9"];
+        initramfs [label="initramfs\nbusybox + dm-crypt/btrfs tools", fillcolor="#D8DEE9"];
+    }
+
+    subgraph cluster_kernel {
+        label="Kernel";
+        style="dashed"; color="#5E81AC"; fontname="DejaVu Sans"; fontsize=11;
+        kernel [label="Linux 6.12.119 + PREEMPT_RT (rt25)\nHZ=1000 · NO_HZ_FULL · RCU_BOOST", fillcolor="#88C0D0"];
+    }
+
+    subgraph cluster_init {
+        label="PID 1";
+        style="dashed"; color="#5E81AC"; fontname="DejaVu Sans"; fontsize=11;
+        runit [label="runit\nstage1/stage2/stage3 + runsvdir", fillcolor="#8FBCBB"];
+    }
+
+    subgraph cluster_services {
+        label="System services (runsv)";
+        style="dashed"; color="#888888"; fontname="DejaVu Sans"; fontsize=11;
+        services [label="seatd · dbus · dhcpcd · sshd · udevd (eudev)\nportd (BGOS port reaper)", fillcolor="#A3BE8C"];
+    }
+
+    subgraph cluster_session {
+        label="User session";
+        style="dashed"; color="#888888"; fontname="DejaVu Sans"; fontsize=11;
+        wayland [label="Sway (wlroots) · Waybar · foot · fuzzel · mako\nvimb · Fastfetch", fillcolor="#EBCB8B"];
+    }
+
+    subgraph cluster_ports {
+        label="/port (optional software)";
+        style="dashed"; color="#888888"; fontname="DejaVu Sans"; fontsize=11;
+        ports [label="joe · mc · thunar · zathura · mupdf · imv\nmpv · ncmpcpp · cmus · aerc · neomutt · meli\nnginx · lighttpd · h2o", fillcolor="#D08770"];
+    }
+
+    hw -> limine;
+    limine -> initramfs;
+    initramfs -> kernel;
+    kernel -> runit;
+    runit -> services;
+    services -> wayland;
+    wayland -> ports [label="ignite", style="dashed"];
+    services -> ports [label="supervise\n(runsv)", style="dashed"];
+}
