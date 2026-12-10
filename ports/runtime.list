@@ -13,6 +13,7 @@ libgpm
 e2fsprogs-libs
 libssh2
 ncurses-libs
+ncurses-base
 girara
 gtk4
 json-glib
@@ -66,3 +67,15 @@ vulkan-loader
 
 # mako
 basu
+
+# Mail clients
+ca-certificates
+enchant2
+gdbm
+gnutls
+libetpan
+libgpgme
+libnotmuch
+libsasl
+mime-types
+startup-notification

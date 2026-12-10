@@ -19,6 +19,10 @@ ddc89da86595d272282ae8726cc7913867b9517eec6e765e66e6da860b58e2f9  ncmpcpp-0.10.1
 44b96cd5f84b0d84c33097c48454232d5e6a19cd33b9b6503ba9c13b6686bfc7  cmus-2.12.0.tar.gz
 bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd  mpv-0.42.0.tar.gz
 72d11d3fca20a3dfbca0107ff875eace479751be0cf2ddd1dd5bafa131ac7282  mako-1.11.0.tar.gz
+d6123b6c54ab07140abb10b9f2a607c1c5d63ac1254879d03a9d401847ea4cb9  aerc-0.22.1.tar.gz
+2c34fdd2166d5765e6bfdc21d1248bc4e92ddc0a33537b9418c17cd90e2dda80  neomutt-20260616.tar.gz
+b1414defb7973a96ed0510b5cb888aa8671fe4f3f832c5baa0c79dcd61ba2edf  meli-0.8.13.tar.gz
+03e0549d5f0fcd7a59804186524105d05ebb5e534d42a4b86a9a90f729ca255b  claws-mail-4.4.0.tar.xz
 CHECKSUMS
 
 source_work=$(mktemp -d "$repo/build/port-local/work/sources.XXXXXXXX")
@@ -26,7 +30,8 @@ trap 'rm -rf -- "$source_work"' EXIT
 for archive in joe-4.8.tar.gz thunar-4.20.10.tar.bz2 mc-4.8.33.tar.xz \
     zathura-2026.10.23.tar.xz zathura-pdf-poppler-2026.07.18.tar.xz \
     imv-5.0.1.tar.gz ncmpcpp-0.10.1.tar.gz cmus-2.12.0.tar.gz \
-    mpv-0.42.0.tar.gz mako-1.11.0.tar.gz; do
+    mpv-0.42.0.tar.gz mako-1.11.0.tar.gz aerc-0.22.1.tar.gz \
+    neomutt-20260616.tar.gz meli-0.8.13.tar.gz claws-mail-4.4.0.tar.xz; do
     tar -xf "$archive" -C "$source_work"
 done
 tar -I 'xz --format=lzip' -xf mupdf-1.28.0-source.tar.lz -C "$source_work"
@@ -42,7 +47,8 @@ nice -n 10 bwrap --unshare-user --unshare-pid --die-with-parent \
     --setenv PATH /usr/bin:/bin --setenv HOME /tmp --setenv LANG C.UTF-8 \
     /bin/sh -eu -c '
         for spec in joe:4.8 thunar:4.20.10 mc:4.8.33 zathura:2026.10.23 mupdf:1.28.0 \
-            imv:5.0.1 ncmpcpp:0.10.1 cmus:2.12.0 mpv:0.42.0 mako:1.11.0; do
+            imv:5.0.1 ncmpcpp:0.10.1 cmus:2.12.0 mpv:0.42.0 mako:1.11.0 \
+            aerc:0.22.1 neomutt:20260616 meli:0.8.13 claws-mail:4.4.0; do
             package=${spec%:*}
             version=${spec#*:}
             prefix=/port/$package-$version
@@ -52,6 +58,7 @@ nice -n 10 bwrap --unshare-user --unshare-pid --die-with-parent \
                     zathura) set -- "$@" /sources/zathura-pdf-poppler-2026.07.18 ;;
                     mupdf) set -- "/sources/$package-$version-source" ;;
                     imv) set -- "/sources/$package-v$version" ;;
+                    meli) set -- /sources/meli ;;
                 esac
                 ./ports/build-package "$package" "$version" "$@"
             fi
@@ -62,6 +69,7 @@ nice -n 10 bwrap --unshare-user --unshare-pid --die-with-parent \
                 imv) set -- "$prefix/bin/imv-wayland" "$prefix/bin/imv-x11" ;;
                 cmus) set -- "$@" "$prefix"/lib/cmus/ip/*.so "$prefix"/lib/cmus/op/*.so ;;
                 mako) set -- "$@" "$prefix/bin/makoctl" ;;
+                claws-mail) set -- "$@" "$prefix"/lib/claws-mail/plugins/*.so ;;
             esac
             libraries=$(ldd "$@")
             printf "%s\n" "$libraries"

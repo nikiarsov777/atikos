@@ -8,9 +8,12 @@ by root. JOE, Midnight Commander, ncmpcpp, and cmus start in detached
 pseudoterminals. Invoke `joe`, `mc`, or `ncmpcpp` from your terminal for
 interactive use. ncmpcpp needs a running MPD server configured in the client.
 Use the port's `bin/cmus-remote` to control the supervised cmus instance.
+aerc, NeoMutt, and meli also start in detached pseudoterminals. Run the client
+from your terminal for interactive account setup. Claws Mail opens its
+account setup in the desktop session.
 
 Pass the current desktop session's environment through sudo when starting
-Thunar, Zathura, MuPDF, imv, mpv, or mako.
+Thunar, Zathura, MuPDF, imv, mpv, mako, or Claws Mail.
 
 ```sh
 sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XAUTHORITY \
@@ -43,12 +46,16 @@ then run the build commands from the BGOS checkout.
 ./ports/build-package cmus VERSION /path/to/cmus-source
 ./ports/build-package mpv VERSION /path/to/mpv-source
 ./ports/build-package mako VERSION /path/to/mako-source
+./ports/build-package aerc VERSION /path/to/aerc-source
+./ports/build-package neomutt VERSION /path/to/neomutt-source
+./ports/build-package meli VERSION /path/to/meli-source
+./ports/build-package claws-mail VERSION /path/to/claws-mail-source
 ```
 
-Use the release version in place of VERSION. Each build uses one make or Meson
-job and a 2 GiB virtual memory limit per process. The script stages binaries
-and metadata in `build/ports`. The normal BGOS rootfs build copies the staged
-packages into `/port`. The image also needs the shared libraries required by
+Use the release version in place of VERSION. Each build uses one build job
+and a per-process virtual memory cap of 2 GiB, or 4 GiB for meli. The script
+stages binaries and metadata in `build/ports`. The normal BGOS rootfs build
+copies the staged packages into `/port`. The image also needs the shared libraries required by
 the selected source releases.
 
 On a Linux host with Bubblewrap and user namespaces, run
@@ -56,7 +63,8 @@ On a Linux host with Bubblewrap and user namespaces, run
 Void build root with the toolchain and development libraries. The source
 directory holds the release archives for JOE 4.8, Thunar 4.20.10, Midnight
 Commander 4.8.33, Zathura 2026.10.23, zathura-pdf-poppler 2026.07.18, MuPDF
-1.28.0, imv 5.0.1, ncmpcpp 0.10.1, cmus 2.12.0, mpv 0.42.0, and mako 1.11.0.
+1.28.0, imv 5.0.1, ncmpcpp 0.10.1, cmus 2.12.0, mpv 0.42.0, mako 1.11.0,
+aerc 0.22.1, NeoMutt 20260616, meli 0.8.13, and Claws Mail 4.4.0.
 The archive names and checksums are in `build-local`. Install
 the Zathura and zathura-pdf-poppler build dependencies from Void, with
 SyncTeX optional, and the MuPDF development libraries for OpenGL, X11,
@@ -65,6 +73,17 @@ for their selected features, including FFmpeg 6, ALSA and PulseAudio for
 cmus and mpv, and the Wayland protocols and basu for mako. The host needs
 `xz` with lzip support. The script verifies the archive hashes, builds
 sequentially inside the local root, and checks the dynamic libraries.
+
+aerc uses Go 1.26 or newer, scdoc and libnotmuch development headers. meli
+uses Rust 1.85 or newer, Cargo and development headers for OpenSSL, SQLite,
+libcurl, D-Bus and GPGME. Populate the Go and Cargo caches using their upstream
+manifests before building offline. For `build-local`, fetch from the
+extracted source directories using the Void toolchain and point
+`GOMODCACHE` to `build/port-local/work/go/pkg/mod` and `CARGO_HOME` to
+`build/port-local/work/.cargo` using absolute paths. Run `go mod download`
+for aerc and `cargo fetch --locked` for meli. NeoMutt uses ncurses, OpenSSL,
+GPGME, libnotmuch, SASL, SQLite and the DocBook toolchain. Claws Mail uses GTK
+3, GnuTLS and libetpan.
 
 The `/port/.ignited.json` state survives restart on an installed system.
 Void's early boot hook removes expired activations before runit starts them.

@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import termios
 import time
 
 STORE = Path("/port")
@@ -165,6 +166,7 @@ def launch(alias):
         os.execve(target, args, env)
     pid, master = pty.fork()
     if pid == 0:
+        termios.tcsetwinsize(sys.stdout.fileno(), (24, 80))
         os.execve(target, args, env)
 
     def stop(signum, _frame):

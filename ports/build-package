@@ -9,8 +9,8 @@ case "$version" in
     ''|*[!0-9A-Za-z._-]*) echo "Invalid version" >&2; exit 2 ;;
 esac
 case "$alias" in
-    joe|mc|ncmpcpp|cmus) terminal=true ;;
-    thunar|mupdf|imv|mpv|mako) terminal=false ;;
+    joe|mc|ncmpcpp|cmus|aerc|neomutt|meli) terminal=true ;;
+    thunar|mupdf|imv|mpv|mako|claws-mail) terminal=false ;;
     zathura)
         terminal=false
         plugin_source=$(cd "${4:?PDF plugin source directory required}" && pwd)
@@ -28,8 +28,12 @@ mkdir "$work/source"
 cp -a "$source_dir/." "$work/source/"
 cd "$work/source"
 memory_limit=$(ulimit -S -v)
-if [ "$memory_limit" = unlimited ] || [ "$memory_limit" -gt 2097152 ]; then
-    ulimit -S -v 2097152
+memory_cap=2097152
+if [ "$alias" = meli ]; then
+    memory_cap=4194304
+fi
+if [ "$memory_limit" = unlimited ] || [ "$memory_limit" -gt "$memory_cap" ]; then
+    ulimit -S -v "$memory_cap"
 fi
 export MAKEFLAGS=-j1
 package="$work/stage/port/$name"
@@ -55,6 +59,29 @@ elif [ "$alias" = cmus ]; then
     ./configure prefix="/port/$name" CONFIG_FFMPEG=y CONFIG_PULSE=y CONFIG_ALSA=y
     make -j1
     make -j1 install DESTDIR="$work/stage"
+elif [ "$alias" = aerc ]; then
+    GOPROXY=off GOTOOLCHAIN=local GOMAXPROCS=2 GOMEMLIMIT=512MiB \
+        make -j1 PREFIX="/port/$name" VERSION="$version" \
+        GOFLAGS="-p=1 -mod=readonly -tags=notmuch" \
+        DESTDIR="$work/stage" install
+elif [ "$alias" = meli ]; then
+    gpgme_libdir=$(pkg-config --variable=libdir gpgme)
+    gpgme_soname=$(LC_ALL=C readelf -d "$gpgme_libdir/libgpgme.so" |
+        sed -n 's/.*Library soname: \[\(.*\)\]/\1/p')
+    [ -n "$gpgme_soname" ]
+    # meli loads GPGME at runtime, where Void provides the versioned library.
+    sed -i "s/libloading::library_filename(\"gpgme\")/\"$gpgme_soname\"/" \
+        melib/src/gpgme/mod.rs
+    CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+        CARGO_PROFILE_RELEASE_OPT_LEVEL=1 \
+        cargo build --release --jobs 1 --offline --locked --package meli --bin meli \
+        --target-dir "$work/cargo-target" --no-default-features \
+        --features sqlite3,notmuch,smtp,dbus-notifications,gpgme,jmap
+    install -Dm755 "$work/cargo-target/release/meli" "$package/bin/meli"
+    for manpage in meli/docs/*.[157]; do
+        install -Dm644 "$manpage" "$package/share/man/man${manpage##*.}/${manpage##*/}"
+    done
+    install -Dm644 COPYING "$package/share/licenses/meli/COPYING"
 elif [ "$alias" = imv ] || [ "$alias" = mpv ] || [ "$alias" = mako ] ||
     { [ "$alias" = thunar ] && [ -f meson.build ]; }; then
     case "$alias" in
@@ -74,6 +101,14 @@ else
             set -- --enable-clock --enable-outputs --enable-unicode --enable-visualizer \
                 --with-curl --with-taglib --with-fftw --with-boost=/usr/include
             export boost_cv_lib_system=yes boost_cv_lib_date_time=yes boost_cv_lib_regex=yes
+            ;;
+        neomutt)
+            set -- --with-ncurses=/usr --ssl --gpgme --notmuch --gdbm \
+                --sasl --sqlite --autocrypt --pcre2 --zstd
+            ;;
+        claws-mail)
+            set -- --disable-static --disable-python-plugin --disable-perl-plugin \
+                --enable-enchant --enable-gnutls --enable-libetpan
             ;;
         thunar)
             set -- --enable-gio-unix --enable-gudev --enable-exif --enable-notifications \
@@ -103,6 +138,7 @@ catalog = store / ".catalog.json"
 service_args = {
     "thunar": ["--daemon"],
     "mpv": ["--idle=yes", "--force-window=immediate", "--no-terminal"],
+    "aerc": ["--no-ipc"],
 }
 with (store.parent / ".port-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
