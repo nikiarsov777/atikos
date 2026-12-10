@@ -1,10 +1,23 @@
 # BGOS port
 
-`port search NAME` searches the local catalog. Use `sudo port ignite on NAME`
-to start a package through runit, `sudo port ignite on HOURS NAME` to set a
-deadline in whole hours, and `sudo port ignite off NAME` to stop it. Package
-commands run as the invoking user, or as the BGOS account when invoked directly
-by root. JOE, Midnight Commander, ncmpcpp, and cmus start in detached
+## Commands
+
+| Command | Root? | What it does |
+| --- | --- | --- |
+| `port search QUERY` | no | case-insensitive match against catalog `name`/`alias` |
+| `port list` | no | catalog as a table with per-package activation status |
+| `port status` | no | only ignited packages with remaining time and target user |
+| `port info ALIAS` | no | catalog + runtime details for one package |
+| `sudo port ignite on NAME` | yes | start the package through runit (permanent) |
+| `sudo port ignite on HOURS NAME` | yes | start with an auto-off deadline in whole hours |
+| `sudo port ignite off NAME` | yes | stop the package and remove its service |
+
+Catalog lives in `/var/lib/port/catalog.json`; the activation manifest lives
+in `/var/lib/port/ignited.json`; the serialization lock is `/run/port.lock`.
+Package trees stay under `/port/<name>/`, which contains only software.
+
+Package commands run as the invoking user, or as the BGOS account when invoked
+directly by root. JOE, Midnight Commander, ncmpcpp, and cmus start in detached
 pseudoterminals. Invoke `joe`, `mc`, or `ncmpcpp` from your terminal for
 interactive use. ncmpcpp needs a running MPD server configured in the client.
 Use the port's `bin/cmus-remote` to control the supervised cmus instance.
@@ -13,7 +26,7 @@ from your terminal for interactive account setup. Claws Mail opens its
 account setup in the desktop session.
 
 Pass the current desktop session's environment through sudo when starting
-Thunar, Zathura, MuPDF, imv, mpv, mako, or Claws Mail.
+Thunar, Zathura, MuPDF, imv, mpv, mako, Claws Mail, or Code - OSS.
 
 ```sh
 sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XAUTHORITY \
@@ -28,6 +41,12 @@ files by drag and drop. When the image includes the mako port, activate it with
 built without that port use the Void mako package and Sway autostart.
 After reboot, if the saved session values are stale, run `port ignite off NAME`
 and activate the package again from the current desktop session.
+
+The `vscode` port builds Code - OSS from Microsoft's open-source editor
+repository and uses the upstream Electron release. It ships the upstream
+Code - OSS branding and extension configuration. Activate `vscode` from the
+desktop session using the same sudo invocation above. Once active, `vscode`
+also accepts the upstream command-line options and paths to open.
 
 ## Local web servers
 
@@ -70,9 +89,11 @@ then run the build commands from the BGOS checkout.
 ./ports/build-package nginx VERSION /path/to/nginx-source
 ./ports/build-package lighttpd VERSION /path/to/lighttpd-source
 ./ports/build-package h2o VERSION /path/to/h2o-source
+BUILD_SOURCEVERSION=COMMIT ./ports/build-package vscode VERSION /path/to/vscode-source
 ```
 
-Use the release version in place of VERSION. Each build uses one build job
+Use the release version in place of VERSION and the upstream Git commit in
+place of COMMIT. The C and Rust builds use one build job
 and a per-process virtual memory cap of 2 GiB, or 4 GiB for meli. The script
 stages binaries and metadata in `build/ports`. The normal BGOS rootfs build
 copies the staged packages into `/port`. The image also needs the shared libraries required by
@@ -86,7 +107,7 @@ Commander 4.8.33, Zathura 2026.10.23, zathura-pdf-poppler 2026.07.18, MuPDF
 1.28.0, imv 5.0.1, ncmpcpp 0.10.1, cmus 2.12.0, mpv 0.42.0, mako 1.11.0,
 aerc 0.22.1, NeoMutt 20260616, meli 0.8.13, Claws Mail 4.4.0,
 nginx 1.30.9, lighttpd 1.4.85, and H2O 2.3.0-dev at upstream commit
-`52a347613224200d184b8272815bc5fa8cdd5878`.
+`52a347613224200d184b8272815bc5fa8cdd5878`, plus VS Code 1.150.0.
 The archive names and checksums are in `build-local`. Install
 the Zathura and zathura-pdf-poppler build dependencies from Void, with
 SyncTeX optional, and the MuPDF development libraries for OpenGL, X11,
@@ -110,5 +131,52 @@ GPGME, libnotmuch, SASL, SQLite and the DocBook toolchain. Claws Mail uses GTK
 The web server builds use the OpenSSL and zlib development libraries.
 nginx and lighttpd also use PCRE2. H2O uses CMake and Ninja.
 
-The `/port/.ignited.json` state survives restart on an installed system.
-Void's early boot hook removes expired activations before runit starts them.
+Code - OSS uses Node.js 24.22.3 and pnpm 12.16.0. Provide them on the build
+shell's PATH, or place the toolchain under `build/port-local/work/vscode-node`
+for `build-local`. Install the Void development packages for X11, libxkbfile,
+libsecret, libxml2, and Kerberos, plus Git, Python, gzip, unzip, and a C/C++ toolchain.
+The build needs HTTPS access for the locked pnpm dependencies, upstream
+extensions, and Electron downloads. The Node build uses a 4 GiB V8 heap cap
+and needs several GiB of temporary disk space.
+
+The `/var/lib/port/ignited.json` state survives restart on an installed
+system. The boot-time sweep (`/usr/bin/port _boot` from `/etc/rc.local`)
+removes expired activations before runit starts them. Legacy installs with
+`/port/.ignited.json` are migrated on the next sweep.
+
+## Tab completion
+
+Package names complete at the NAME position of `port ignite on [HOURS] <TAB>`
+and `port ignite off <TAB>`. Bash users need `bash-completion` installed (it
+ships in the BGOS base package set); zsh users get it through
+`/usr/share/zsh/site-functions/_port` once `compinit` runs.
+
+```
+$ sudo port ignite on jo<TAB>
+joe
+$ sudo port ignite off <TAB><TAB>
+joe   mc   vscode
+```
+
+## Troubleshooting
+
+- `sv status portd` — status of the reaper supervisor.
+- `/var/log/socklog/portd/current` — reaper log when socklog is enabled.
+- "Existing system entry: /usr/bin/NAME" — another package already owns the
+  binary name. Rename the port or extinguish the conflicting one first.
+- Stale state after an unclean shutdown clears on the next `port _boot` or
+  within 5 seconds once `portd` is up.
+
+## Bootstrapping the Void build root
+
+`build-local` needs a user-owned Void root with the toolchain and development
+libraries. Create one with:
+
+```sh
+sudo ./ports/bootstrap-void-root.sh /path/to/void-root \
+    /home/niki/Projects/BGOS/build/port-local/sources
+```
+
+The script installs `base-minimal` plus the build dependencies listed below,
+unpacks the bundled Node 24.22.3 toolchain into `build/port-local/work/vscode-node`,
+installs pnpm 12.16.0 there, and chowns the root to the invoking user.

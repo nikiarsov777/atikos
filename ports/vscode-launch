@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+editor='@PREFIX@/lib/vscode'
+if [ "${1:-}" = --foreground ]; then
+    shift
+    exec "$editor/code-oss" "$@"
+fi
+exec "$editor/bin/code-oss" "$@"

@@ -85,7 +85,7 @@ resolve() {
 BOOTSTRAP_PKGS="$(resolve "$PKG_DIR/bootstrap.list" | tr '\n' ' ')"
 RUNTIME_PKGS="$(resolve "$PKG_DIR/runtime.list" | tr '\n' ' ')"
 PORT_MAKO=0
-if [ -f "$REPO_ROOT/build/ports/.catalog.json" ]; then
+if [ -f "$REPO_ROOT/build/ports/catalog.json" ]; then
     RUNTIME_PKGS="$RUNTIME_PKGS $(resolve "$REPO_ROOT/ports/runtime.list" | tr '\n' ' ')"
     for binary in "$REPO_ROOT"/build/ports/mako-*/bin/mako; do
         if [ -x "$binary" ]; then

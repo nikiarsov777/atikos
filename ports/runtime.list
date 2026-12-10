@@ -79,3 +79,7 @@ libnotmuch
 libsasl
 mime-types
 startup-notification
+
+# Code - OSS
+libsecret
+xdg-utils

@@ -1,4 +1,6 @@
 #!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+# BGOS port — ignite/extinguish package manager.
 import argparse
 import contextlib
 import fcntl
@@ -8,6 +10,7 @@ from pathlib import Path
 import pty
 import pwd
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -15,12 +18,20 @@ import tempfile
 import termios
 import time
 
-STORE = Path("/port")
-STATE = STORE / ".ignited.json"
-BIN = Path("/usr/bin")
-SERVICES = Path("/etc/sv")
-DEFAULT = Path("/etc/runit/runsvdir/default")
-ACTIVE = Path("/var/service")
+STORE = Path(os.environ.get("PORT_STORE", "/port"))
+STATE_DIR = Path(os.environ.get("PORT_STATE_DIR", "/var/lib/port"))
+LOCK_DIR = Path(os.environ.get("PORT_LOCK_DIR", "/run"))
+BIN = Path(os.environ.get("PORT_BIN", "/usr/bin"))
+SERVICES = Path(os.environ.get("PORT_SERVICES", "/etc/sv"))
+DEFAULT = Path(os.environ.get("PORT_DEFAULT", "/etc/runit/runsvdir/default"))
+ACTIVE = Path(os.environ.get("PORT_ACTIVE", "/var/service"))
+
+CATALOG = STATE_DIR / "catalog.json"
+STATE = STATE_DIR / "ignited.json"
+LOCK = LOCK_DIR / "port.lock"
+
+HOURS_CAP = 24 * 365  # one year — any longer looks like user error
+SV_STOP_TIMEOUT = "7"
 
 
 def read(path, key):
@@ -28,17 +39,20 @@ def read(path, key):
         return json.loads(path.read_text())[key]
     except FileNotFoundError:
         return []
+    except (KeyError, json.JSONDecodeError):
+        return []
 
 
 def save(records):
-    with tempfile.NamedTemporaryFile(mode="w", dir=STORE, delete=False) as stream:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=STATE_DIR, delete=False) as stream:
         temporary = Path(stream.name)
         try:
             json.dump({"ignited": records}, stream, indent=2)
             stream.flush()
             os.fsync(stream.fileno())
             temporary.replace(STATE)
-            directory = os.open(STORE, os.O_RDONLY | os.O_DIRECTORY)
+            directory = os.open(STATE_DIR, os.O_RDONLY | os.O_DIRECTORY)
             try:
                 os.fsync(directory)
             finally:
@@ -60,9 +74,9 @@ def paths(record):
 
 
 def executable(record):
-    package = STORE / identifier(record["name"])
-    target = package / "bin" / identifier(record["alias"])
-    if package.is_symlink() or not target.resolve().is_relative_to(package):
+    package = (STORE / identifier(record["name"])).resolve(strict=False)
+    target = (package / "bin" / identifier(record["alias"])).resolve(strict=False)
+    if not str(target).startswith(str(package) + os.sep) and target != package:
         raise ValueError(f"Executable outside package: {target}")
     return target
 
@@ -90,14 +104,16 @@ def extinguish(record, boot=False):
     link, service, enabled = paths(record)
     if owns_service(service, record):
         if not boot and owns_link(ACTIVE / service.name, service):
-            subprocess.run(["sv", "force-stop", str(ACTIVE / service.name)], check=True)
+            subprocess.run(
+                ["sv", "-w", SV_STOP_TIMEOUT, "force-stop", str(ACTIVE / service.name)],
+                check=False,
+            )
         if owns_link(enabled, service):
             enabled.unlink()
         for name in ("run", "down"):
             (service / name).unlink(missing_ok=True)
-        # runsv creates its own supervision state.
-        import shutil
-        shutil.rmtree(service)
+        # runsv creates its own supervision state; remove the entire directory.
+        shutil.rmtree(service, ignore_errors=True)
     if owns_link(link, executable(record)):
         link.unlink()
 
@@ -154,7 +170,7 @@ def launch(alias):
         raise ValueError("Software must run as an unprivileged user")
     target = executable(record)
     env = {"HOME": user.pw_dir, "USER": user.pw_name, "LOGNAME": user.pw_name,
-           "PATH": "/usr/bin:/bin", "TERM": "xterm",
+           "PATH": f"{target.parent}:/usr/bin:/bin", "TERM": "xterm",
            "XDG_DATA_DIRS": f"{target.parent.parent / 'share'}:/usr/local/share:/usr/share",
            **record["session"]}
     os.initgroups(user.pw_name, user.pw_gid)
@@ -185,26 +201,182 @@ def launch(alias):
         os.waitpid(pid, 0)
 
 
+def _parse_size(text):
+    if not isinstance(text, str):
+        return 0
+    parts = text.strip().split()
+    try:
+        return int(parts[0])
+    except (ValueError, IndexError):
+        return 0
+
+
+def _format_size(count):
+    value = float(count)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if value < 1024 or unit == "TB":
+            if unit == "B":
+                return f"{int(value)} {unit}"
+            return f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{count} B"  # unreachable
+
+
+def _format_remaining(seconds):
+    seconds = max(0, int(seconds))
+    hours, rem = divmod(seconds, 3600)
+    minutes, secs = divmod(rem, 60)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+
+def _status(record, now=None):
+    now = now if now is not None else time.time()
+    off = record.get("ignit-off")
+    if off is None:
+        return "ignited"
+    return f"ignited ({_format_remaining(off - now)} left)"
+
+
+def _print_table(rows, headers):
+    if not rows:
+        rows = []
+    widths = [len(header) for header in headers]
+    for row in rows:
+        for index, cell in enumerate(row):
+            widths[index] = max(widths[index], len(cell))
+    fmt = "  ".join(f"{{:<{width}}}" for width in widths)
+    print(fmt.format(*headers))
+    for row in rows:
+        print(fmt.format(*row))
+
+
+def cmd_list():
+    catalog = read(CATALOG, "softwares")
+    ignited = {item["alias"]: item for item in read(STATE, "ignited")}
+    now = time.time()
+    rows = []
+    for item in catalog:
+        active = ignited.get(item["alias"])
+        status = _status(active, now) if active else "-"
+        rows.append([item["alias"], item.get("version", "-"),
+                     _format_size(_parse_size(item.get("size", ""))), status])
+    _print_table(rows, ["ALIAS", "VERSION", "SIZE", "STATUS"])
+
+
+def cmd_status():
+    ignited = read(STATE, "ignited")
+    now = time.time()
+    rows = []
+    for item in ignited:
+        try:
+            user = pwd.getpwuid(item.get("uid", 0)).pw_name
+        except KeyError:
+            user = str(item.get("uid", "?"))
+        rows.append([item["alias"], item.get("name", "-"), user, _status(item, now)])
+    _print_table(rows, ["ALIAS", "NAME", "USER", "STATUS"])
+
+
+def cmd_info(alias):
+    alias = identifier(alias)
+    catalog = read(CATALOG, "softwares")
+    entry = next((item for item in catalog
+                  if alias in (item.get("alias"), item.get("name"))), None)
+    if not entry:
+        raise ValueError(f"No such package: {alias}")
+    print(f"name:         {entry.get('name', '-')}")
+    print(f"alias:        {entry.get('alias', '-')}")
+    print(f"version:      {entry.get('version', '-')}")
+    print(f"date_updated: {entry.get('date_updated', '-')}")
+    print(f"size:         {_format_size(_parse_size(entry.get('size', '')))}")
+    print(f"terminal:     {entry.get('terminal', False)}")
+    print(f"args:         {entry.get('args', [])}")
+    ignited = next((item for item in read(STATE, "ignited")
+                    if item["alias"] == entry.get("alias")), None)
+    if ignited:
+        off = ignited.get("ignit-off")
+        when = "permanent" if off is None else time.strftime(
+            "%Y-%m-%d %H:%M:%S", time.localtime(off))
+        print(f"ignited:      yes")
+        print(f"ignit-off:    {when}")
+        print(f"service:      {SERVICES}/service.{entry['alias']}")
+        try:
+            user = pwd.getpwuid(ignited.get("uid", 0)).pw_name
+        except KeyError:
+            user = str(ignited.get("uid", "?"))
+        print(f"uid:          {ignited.get('uid')} ({user})")
+    else:
+        print("ignited:      no")
+
+
+def cmd_complete_on():
+    for item in read(CATALOG, "softwares"):
+        alias = item.get("alias")
+        if alias:
+            print(alias)
+
+
+def cmd_complete_off():
+    for item in read(STATE, "ignited"):
+        alias = item.get("alias")
+        if alias:
+            print(alias)
+
+
 def main():
     parser = argparse.ArgumentParser(prog="port")
-    parser.add_argument("command", choices=["search", "ignite", "_run", "_boot", "_watch"])
+    parser.add_argument("command", choices=[
+        "search", "list", "status", "info", "ignite",
+        "_run", "_boot", "_watch",
+        "_complete-ignite-on", "_complete-ignite-off",
+    ])
     parser.add_argument("arguments", nargs="*")
     options = parser.parse_args()
     command, arguments = options.command, options.arguments
+
+    # Non-root read-only commands first.
     if command == "search" and len(arguments) == 1:
-        for item in read(STORE / ".catalog.json", "softwares"):
-            if any(arguments[0].casefold() in item[key].casefold() for key in ("name", "alias")):
-                print(*(item[key] for key in ("alias", "version", "date_updated", "size")), sep="\t")
+        for item in read(CATALOG, "softwares"):
+            if any(arguments[0].casefold() in item[key].casefold()
+                   for key in ("name", "alias")):
+                print(*(item[key] for key in ("alias", "version", "date_updated", "size")),
+                      sep="\t")
         return
+    if command == "list" and not arguments:
+        cmd_list()
+        return
+    if command == "status" and not arguments:
+        cmd_status()
+        return
+    if command == "info" and len(arguments) == 1:
+        cmd_info(arguments[0])
+        return
+    if command == "_complete-ignite-on" and not arguments:
+        cmd_complete_on()
+        return
+    if command == "_complete-ignite-off" and not arguments:
+        cmd_complete_off()
+        return
+
     if os.geteuid() != 0:
         raise ValueError("This operation requires root")
     if command == "_run" and len(arguments) == 1:
         launch(arguments[0])
         return
     if command in ("_boot", "_watch") and not arguments:
+        LOCK_DIR.mkdir(parents=True, exist_ok=True)
+        # Migrate legacy in-store state (pre-J layout) on first run.
+        for legacy, destination in (
+                (STORE / ".ignited.json", STATE),
+                (STORE / ".catalog.json", CATALOG)):
+            if legacy.exists() and not destination.exists():
+                STATE_DIR.mkdir(parents=True, exist_ok=True)
+                try:
+                    legacy.rename(destination)
+                except OSError:
+                    shutil.copy2(legacy, destination)
         while True:
             try:
-                with (STORE / ".lock").open("a") as lock:
+                with LOCK.open("a") as lock:
                     fcntl.flock(lock, fcntl.LOCK_EX)
                     reconcile(read(STATE, "ignited"), boot=command == "_boot")
             except (OSError, ValueError, subprocess.CalledProcessError) as error:
@@ -215,10 +387,12 @@ def main():
                 return
             time.sleep(5)
     if command != "ignite" or len(arguments) not in (2, 3):
-        parser.error("Use search NAME, ignite on [HOURS] NAME, or ignite off NAME")
+        parser.error("Use search NAME, list, status, info NAME, "
+                     "ignite on [HOURS] NAME, or ignite off NAME")
     action, *operands = arguments
     name = identifier(operands[-1])
-    with (STORE / ".lock").open("a") as lock:
+    LOCK_DIR.mkdir(parents=True, exist_ok=True)
+    with LOCK.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         records = read(STATE, "ignited")
         reconcile(records)
@@ -233,13 +407,23 @@ def main():
         if action != "on":
             parser.error("Use ignite on [HOURS] NAME or ignite off NAME")
         hours = int(operands[0]) if len(operands) == 2 else None
-        if hours is not None and hours <= 0:
-            raise ValueError("HOURS must be positive")
-        matches = [item for item in read(STORE / ".catalog.json", "softwares")
+        if hours is not None and (hours <= 0 or hours > HOURS_CAP):
+            raise ValueError(f"HOURS must be between 1 and {HOURS_CAP}")
+        matches = [item for item in read(CATALOG, "softwares")
                    if name in (item["alias"], item["name"])]
         if len(matches) != 1:
             raise ValueError(f"Expected one package for {name}; use its full versioned name")
-        uid = int(os.environ.get("SUDO_UID", "0")) or pwd.getpwnam("bgos").pw_uid
+        try:
+            default_uid = pwd.getpwnam("bgos").pw_uid
+        except KeyError:
+            default_uid = None
+        sudo_uid = os.environ.get("SUDO_UID")
+        if sudo_uid and sudo_uid != "0":
+            uid = int(sudo_uid)
+        elif default_uid is not None:
+            uid = default_uid
+        else:
+            raise ValueError("Run via sudo: SUDO_UID is unset and the bgos user is missing")
         session = {key: os.environ[key] for key in (
             "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XAUTHORITY"
         ) if key in os.environ}

@@ -10,7 +10,7 @@ case "$version" in
 esac
 case "$alias" in
     joe|mc|ncmpcpp|cmus|aerc|neomutt|meli) terminal=true ;;
-    thunar|mupdf|imv|mpv|mako|claws-mail|nginx|lighttpd|h2o) terminal=false ;;
+    thunar|mupdf|imv|mpv|mako|claws-mail|nginx|lighttpd|h2o|vscode) terminal=false ;;
     zathura)
         terminal=false
         plugin_source=$(cd "${4:?PDF plugin source directory required}" && pwd)
@@ -32,8 +32,10 @@ memory_cap=2097152
 if [ "$alias" = meli ]; then
     memory_cap=4194304
 fi
-if [ "$memory_limit" = unlimited ] || [ "$memory_limit" -gt "$memory_cap" ]; then
-    ulimit -S -v "$memory_cap"
+if [ "$alias" != vscode ]; then
+    if [ "$memory_limit" = unlimited ] || [ "$memory_limit" -gt "$memory_cap" ]; then
+        ulimit -S -v "$memory_cap"
+    fi
 fi
 export MAKEFLAGS=-j1
 package="$work/stage/port/$name"
@@ -82,6 +84,24 @@ elif [ "$alias" = meli ]; then
         install -Dm644 "$manpage" "$package/share/man/man${manpage##*.}/${manpage##*/}"
     done
     install -Dm644 COPYING "$package/share/licenses/meli/COPYING"
+elif [ "$alias" = vscode ]; then
+    # The upstream postinstall writes Git settings in the source checkout.
+    rm -rf -- .git
+    git init --quiet
+    export NODE_OPTIONS=--max-old-space-size=4096
+    # Upstream esbuild tasks (notably extensions/copilot) refuse to run without
+    # a quality tag. "oss" is the canonical value for the community Code - OSS
+    # build and keeps branded telemetry/pre-release logic off.
+    export VSCODE_QUALITY=oss
+    export GOMAXPROCS=2 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 VSCODE_SEQUENTIAL_NATIVE_INSTALLS=1
+    PNPM_CONFIG_FROZEN_LOCKFILE=true pnpm install --frozen-lockfile --child-concurrency=1
+    pnpm exec gulp vscode-linux-x64-min
+    mkdir -p "$package/bin" "$package/lib"
+    mv "$work/VSCode-linux-x64" "$package/lib/vscode"
+    [ -x "$package/lib/vscode/code-oss" ]
+    [ -x "$package/lib/vscode/bin/code-oss" ]
+    sed "s|@PREFIX@|/port/$name|g" "$repo/ports/vscode-launch" > "$package/bin/vscode"
+    chmod 755 "$package/bin/vscode"
 elif [ "$alias" = h2o ]; then
     cmake -S . -B "$work/cmake" -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX="/port/$name" -DWITHOUT_LIBS=ON -DWITH_MRUBY=OFF
@@ -159,19 +179,22 @@ import sys
 
 store, package = map(Path, sys.argv[1:3])
 name, alias, version, terminal = sys.argv[3:]
-catalog = store / ".catalog.json"
+catalog = store / "catalog.json"
 service_args = {
     "thunar": ["--daemon"],
     "mpv": ["--idle=yes", "--force-window=immediate", "--no-terminal"],
     "aerc": ["--no-ipc"],
     "lighttpd": ["-D", "-f", f"/port/{name}/etc/lighttpd.conf"],
     "h2o": ["-m", "worker", "-c", f"/port/{name}/etc/h2o.conf"],
+    "vscode": ["--foreground", "--new-window"],
 }
 with (store.parent / ".port-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     if (store / name).exists():
         sys.exit(f"Package already built: {name}")
     records = json.loads(catalog.read_text())["softwares"] if catalog.exists() else []
+    # Drop any stale record with the same versioned name so re-runs are idempotent.
+    records = [record for record in records if record.get("name") != name]
     files = {}
     for path in package.rglob("*"):
         if not path.is_symlink() and path.is_file():

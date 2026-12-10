@@ -1,0 +1,30 @@
+#compdef port
+# SPDX-License-Identifier: MIT
+# BGOS port — zsh completion.
+# Completes package names only at the NAME position of:
+#   port ignite on [HOURS] <NAME>
+#   port ignite off <NAME>
+
+_port() {
+    local -a aliases
+    # words[1]=port words[2]=ignite words[3]=on|off words[4]=HOURS|NAME words[5]=NAME
+    [[ "${words[2]}" == ignite ]] || return 0
+
+    case "${words[3]}" in
+        on)
+            if (( CURRENT == 4 )) \
+                || { (( CURRENT == 5 )) && [[ "${words[4]}" =~ ^[0-9]+$ ]] }; then
+                aliases=( ${(f)"$(port _complete-ignite-on 2>/dev/null)"} )
+                _describe -t packages 'package' aliases
+            fi
+            ;;
+        off)
+            if (( CURRENT == 4 )); then
+                aliases=( ${(f)"$(port _complete-ignite-off 2>/dev/null)"} )
+                _describe -t ignited 'ignited' aliases
+            fi
+            ;;
+    esac
+}
+
+_port "$@"

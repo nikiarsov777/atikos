@@ -1,0 +1,4 @@
+#!/bin/sh
+# Test stub for runit's `sv`. Records invocations into $SV_LOG and succeeds.
+printf '%s\n' "$*" >> "${SV_LOG:-/dev/null}"
+exit 0

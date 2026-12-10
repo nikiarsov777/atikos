@@ -12,6 +12,7 @@ base-files             # /etc/os-release skeleton (rebrand-ва се)
 glibc                  # C library (glibc build)
 glibc-locales          # Generate configured UTF-8 locales
 bash                   # login shell + admin scripting
+bash-completion        # auto-loader for /usr/share/bash-completion/completions
 shadow                 # user/password database + login tools
 sudo                   # privilege elevation for administrators
 neovim                 # primary editor; also provides vi/vim alternatives
