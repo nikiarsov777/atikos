@@ -2,7 +2,7 @@
 # Run as an unprivileged user in a BGOS build environment with package dev dependencies.
 set -eu
 [ "$(id -u)" -ne 0 ] || { echo "Build packages without root." >&2; exit 1; }
-alias=${1:?usage: build-package joe|thunar|mc VERSION SOURCE-DIRECTORY}
+alias=${1:?usage: build-package joe|thunar|mc|zathura|mupdf VERSION SOURCE-DIRECTORY [PDF-PLUGIN-SOURCE]}
 version=${2:?version required}
 source_dir=$(cd "${3:?source directory required}" && pwd)
 case "$version" in
@@ -10,7 +10,11 @@ case "$version" in
 esac
 case "$alias" in
     joe|mc) terminal=true ;;
-    thunar) terminal=false ;;
+    thunar|mupdf) terminal=false ;;
+    zathura)
+        terminal=false
+        plugin_source=$(cd "${4:?PDF plugin source directory required}" && pwd)
+        ;;
     *) echo "Unsupported package: $alias" >&2; exit 2 ;;
 esac
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -28,7 +32,26 @@ if [ "$memory_limit" = unlimited ] || [ "$memory_limit" -gt 2097152 ]; then
     ulimit -S -v 2097152
 fi
 export MAKEFLAGS=-j1
-if [ "$alias" = thunar ] && [ -f meson.build ]; then
+package="$work/stage/port/$name"
+if [ "$alias" = zathura ]; then
+    meson setup "$work/meson" --prefix="/port/$name" --libdir=lib --wrap-mode=nodownload
+    meson compile -C "$work/meson" -j 1
+    meson install -C "$work/meson" --no-rebuild --destdir "$work/stage"
+    mkdir "$work/pkgconfig"
+    sed "s|^prefix=.*|prefix=$package|" "$package/lib/pkgconfig/zathura.pc" \
+        > "$work/pkgconfig/zathura.pc"
+    PKG_CONFIG_PATH="$work/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+        meson setup "$work/pdf-plugin" "$plugin_source" --prefix="/port/$name" \
+        --libdir=lib --wrap-mode=nodownload -Dplugindir=lib/zathura
+    meson compile -C "$work/pdf-plugin" -j 1
+    meson install -C "$work/pdf-plugin" --no-rebuild --destdir "$work/stage"
+    [ -f "$package/lib/zathura/libpdf-poppler.so" ]
+elif [ "$alias" = mupdf ]; then
+    make -j1 build=release USE_SYSTEM_LIBJPEG=yes HAVE_GLUT=yes HAVE_X11=no \
+        prefix="/port/$name" DESTDIR="$work/stage" install-apps install-docs
+    [ -x "$package/bin/mupdf-gl" ]
+    ln -s mupdf-gl "$package/bin/mupdf"
+elif [ "$alias" = thunar ] && [ -f meson.build ]; then
     meson setup "$work/meson" --prefix="/port/$name" --wrap-mode=nodownload
     meson compile -C "$work/meson" -j 1
     meson install -C "$work/meson" --no-rebuild --destdir "$work/stage"
@@ -45,7 +68,6 @@ else
     make -j1
     make -j1 install DESTDIR="$work/stage"
 fi
-package="$work/stage/port/$name"
 [ -x "$package/bin/$alias" ]
 if [ -d "$package/share/glib-2.0/schemas" ]; then
     glib-compile-schemas "$package/share/glib-2.0/schemas"

@@ -13,3 +13,15 @@ libgpm
 e2fsprogs-libs
 libssh2
 ncurses-libs
+girara
+gtk4
+json-glib
+libmagic
+libseccomp
+sqlite
+xxHash
+poppler-glib
+libjpeg-turbo
+libXrandr
+libglvnd
+xorg-server-xwayland

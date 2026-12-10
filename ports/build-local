@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the initial ports in a prepared, user-owned Void root without Docker.
+# Build the ports in a prepared, user-owned Void root without Docker.
 set -eu
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 root=$(cd "${1:?usage: build-local VOID-ROOT SOURCE-DIRECTORY}" && pwd)
@@ -11,13 +11,18 @@ sha256sum -c <<'CHECKSUMS'
 6995b28ee20dcdbbcb5a45a4c110642dc96d67748aea27450c74cdb4dd07cc20  joe-4.8.tar.gz
 a5a32b51028dc821155e44cdec025fe70398bae193c619ae6ba8b1babf6f49f1  thunar-4.20.10.tar.bz2
 cae149d42f844e5185d8c81d7db3913a8fa214c65f852200a9d896b468af164c  mc-4.8.33.tar.xz
+29a0931527f63c832f50eeef169d885a5db52a3a9e13b12a3a7beca9aaf63d2d  zathura-2026.10.23.tar.xz
+605d3f2c2e90efbc0434bb7206f013dc8ff99d8b679c6b519e13543777635bf1  zathura-pdf-poppler-2026.07.18.tar.xz
+a83148641c09cf07eb0d45deb2d7f271b64e8ea0f3aa4b9fcee7678ac19cc908  mupdf-1.28.0-source.tar.lz
 CHECKSUMS
 
 source_work=$(mktemp -d "$repo/build/port-local/work/sources.XXXXXXXX")
 trap 'rm -rf -- "$source_work"' EXIT
-for archive in joe-4.8.tar.gz thunar-4.20.10.tar.bz2 mc-4.8.33.tar.xz; do
+for archive in joe-4.8.tar.gz thunar-4.20.10.tar.bz2 mc-4.8.33.tar.xz \
+    zathura-2026.10.23.tar.xz zathura-pdf-poppler-2026.07.18.tar.xz; do
     tar -xf "$archive" -C "$source_work"
 done
+tar -I 'xz --format=lzip' -xf mupdf-1.28.0-source.tar.lz -C "$source_work"
 
 mkdir -p "$root"/dev "$root"/proc "$root"/tmp "$root"/sources \
     "$root"/work/ports "$root"/work/build "$root"/port
@@ -29,14 +34,24 @@ nice -n 10 bwrap --unshare-user --unshare-pid --die-with-parent \
     --chdir /work --clearenv \
     --setenv PATH /usr/bin:/bin --setenv HOME /tmp --setenv LANG C.UTF-8 \
     /bin/sh -eu -c '
-        for spec in joe:4.8 thunar:4.20.10 mc:4.8.33; do
+        for spec in joe:4.8 thunar:4.20.10 mc:4.8.33 zathura:2026.10.23 mupdf:1.28.0; do
             package=${spec%:*}
             version=${spec#*:}
             prefix=/port/$package-$version
             if [ ! -x "$prefix/bin/$package" ]; then
-                ./ports/build-package "$package" "$version" "/sources/$package-$version"
+                set -- "/sources/$package-$version"
+                case "$package" in
+                    zathura) set -- "$@" /sources/zathura-pdf-poppler-2026.07.18 ;;
+                    mupdf) set -- "/sources/$package-$version-source" ;;
+                esac
+                ./ports/build-package "$package" "$version" "$@"
             fi
-            libraries=$(ldd "$prefix/bin/$package")
+            set -- "$prefix/bin/$package"
+            case "$package" in
+                zathura) set -- "$@" "$prefix/lib/zathura/libpdf-poppler.so" ;;
+                mupdf) set -- "$@" "$prefix/bin/mutool" ;;
+            esac
+            libraries=$(ldd "$@")
             printf "%s\n" "$libraries"
             case "$libraries" in
                 *"not found"*) echo "Unresolved libraries for $package" >&2; exit 1 ;;
