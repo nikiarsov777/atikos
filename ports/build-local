@@ -14,12 +14,19 @@ cae149d42f844e5185d8c81d7db3913a8fa214c65f852200a9d896b468af164c  mc-4.8.33.tar.
 29a0931527f63c832f50eeef169d885a5db52a3a9e13b12a3a7beca9aaf63d2d  zathura-2026.10.23.tar.xz
 605d3f2c2e90efbc0434bb7206f013dc8ff99d8b679c6b519e13543777635bf1  zathura-pdf-poppler-2026.07.18.tar.xz
 a83148641c09cf07eb0d45deb2d7f271b64e8ea0f3aa4b9fcee7678ac19cc908  mupdf-1.28.0-source.tar.lz
+8949c1df4b933b1d324e02ce49f1834a4b73dd25fa8103579e0ed105149e080e  imv-5.0.1.tar.gz
+ddc89da86595d272282ae8726cc7913867b9517eec6e765e66e6da860b58e2f9  ncmpcpp-0.10.1.tar.gz
+44b96cd5f84b0d84c33097c48454232d5e6a19cd33b9b6503ba9c13b6686bfc7  cmus-2.12.0.tar.gz
+bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd  mpv-0.42.0.tar.gz
+72d11d3fca20a3dfbca0107ff875eace479751be0cf2ddd1dd5bafa131ac7282  mako-1.11.0.tar.gz
 CHECKSUMS
 
 source_work=$(mktemp -d "$repo/build/port-local/work/sources.XXXXXXXX")
 trap 'rm -rf -- "$source_work"' EXIT
 for archive in joe-4.8.tar.gz thunar-4.20.10.tar.bz2 mc-4.8.33.tar.xz \
-    zathura-2026.10.23.tar.xz zathura-pdf-poppler-2026.07.18.tar.xz; do
+    zathura-2026.10.23.tar.xz zathura-pdf-poppler-2026.07.18.tar.xz \
+    imv-5.0.1.tar.gz ncmpcpp-0.10.1.tar.gz cmus-2.12.0.tar.gz \
+    mpv-0.42.0.tar.gz mako-1.11.0.tar.gz; do
     tar -xf "$archive" -C "$source_work"
 done
 tar -I 'xz --format=lzip' -xf mupdf-1.28.0-source.tar.lz -C "$source_work"
@@ -34,7 +41,8 @@ nice -n 10 bwrap --unshare-user --unshare-pid --die-with-parent \
     --chdir /work --clearenv \
     --setenv PATH /usr/bin:/bin --setenv HOME /tmp --setenv LANG C.UTF-8 \
     /bin/sh -eu -c '
-        for spec in joe:4.8 thunar:4.20.10 mc:4.8.33 zathura:2026.10.23 mupdf:1.28.0; do
+        for spec in joe:4.8 thunar:4.20.10 mc:4.8.33 zathura:2026.10.23 mupdf:1.28.0 \
+            imv:5.0.1 ncmpcpp:0.10.1 cmus:2.12.0 mpv:0.42.0 mako:1.11.0; do
             package=${spec%:*}
             version=${spec#*:}
             prefix=/port/$package-$version
@@ -43,6 +51,7 @@ nice -n 10 bwrap --unshare-user --unshare-pid --die-with-parent \
                 case "$package" in
                     zathura) set -- "$@" /sources/zathura-pdf-poppler-2026.07.18 ;;
                     mupdf) set -- "/sources/$package-$version-source" ;;
+                    imv) set -- "/sources/$package-v$version" ;;
                 esac
                 ./ports/build-package "$package" "$version" "$@"
             fi
@@ -50,6 +59,9 @@ nice -n 10 bwrap --unshare-user --unshare-pid --die-with-parent \
             case "$package" in
                 zathura) set -- "$@" "$prefix/lib/zathura/libpdf-poppler.so" ;;
                 mupdf) set -- "$@" "$prefix/bin/mutool" ;;
+                imv) set -- "$prefix/bin/imv-wayland" "$prefix/bin/imv-x11" ;;
+                cmus) set -- "$@" "$prefix"/lib/cmus/ip/*.so "$prefix"/lib/cmus/op/*.so ;;
+                mako) set -- "$@" "$prefix/bin/makoctl" ;;
             esac
             libraries=$(ldd "$@")
             printf "%s\n" "$libraries"

@@ -84,18 +84,26 @@ resolve() {
 
 BOOTSTRAP_PKGS="$(resolve "$PKG_DIR/bootstrap.list" | tr '\n' ' ')"
 RUNTIME_PKGS="$(resolve "$PKG_DIR/runtime.list" | tr '\n' ' ')"
+PORT_MAKO=0
 if [ -f "$REPO_ROOT/build/ports/.catalog.json" ]; then
     RUNTIME_PKGS="$RUNTIME_PKGS $(resolve "$REPO_ROOT/ports/runtime.list" | tr '\n' ' ')"
+    for binary in "$REPO_ROOT"/build/ports/mako-*/bin/mako; do
+        if [ -x "$binary" ]; then
+            PORT_MAKO=1
+            break
+        fi
+    done
 fi
 
 DESKTOP_PKGS=""
 DEV_PKGS=""
 
 if [ -n "${INCLUDE_DESKTOP:-}" ]; then
-    DESKTOP_PKGS="$(
-        resolve "$PKG_DIR/graphics.list" |
-        tr '\n' ' '
-    )"
+    DESKTOP_PKGS="$(resolve "$PKG_DIR/graphics.list")"
+    if [ "$PORT_MAKO" = 1 ]; then
+        DESKTOP_PKGS="$(printf '%s\n' "$DESKTOP_PKGS" | sed '/^mako$/d')"
+    fi
+    DESKTOP_PKGS="$(printf '%s\n' "$DESKTOP_PKGS" | tr '\n' ' ')"
 fi
 
 if [ -n "${INCLUDE_DEV:-}" ]; then
@@ -146,6 +154,7 @@ docker run --rm --privileged \
     -e XBPS_ARCH=x86_64 \
     -e VOID_REPO="$VOID_REPO" \
     -e INCLUDE_DESKTOP="${INCLUDE_DESKTOP:-}" \
+    -e PORT_MAKO="$PORT_MAKO" \
     "$VOID_IMAGE" \
     sh -c "
         set -eu
@@ -176,6 +185,11 @@ docker run --rm --privileged \
             $RUNTIME_PKGS \
             $DESKTOP_PKGS \
             $DEV_PKGS
+
+        if [ \"\$PORT_MAKO\" = 1 ] && xbps-query -r /rootfs mako >/dev/null 2>&1; then
+            echo '[bootstrap/container] switching mako to the BGOS port'
+            xbps-remove -r /rootfs -y mako
+        fi
 
         echo '[bootstrap/container] configuring en_US.UTF-8 locale'
 

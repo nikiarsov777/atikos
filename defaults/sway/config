@@ -161,4 +161,4 @@ exec swayidle -w \
 exec nwg-drawer -r -wm sway >> "$HOME/.nwg-drawer.log" 2>&1
 exec waybar >> "$HOME/.waybar.log" 2>&1
 exec nm-applet --indicator
-exec mako
+exec test -x /usr/bin/mako && test ! -L /usr/bin/mako && /usr/bin/mako

@@ -25,3 +25,44 @@ libjpeg-turbo
 libXrandr
 libglvnd
 xorg-server-xwayland
+
+# imv
+inih
+libheif
+libicu79
+libjxl
+libnsbmp
+libnsgif
+librsvg
+libwebp
+libxkbcommon-x11
+tiff
+
+# ncmpcpp
+libboost_filesystem
+libboost_locale
+libboost_program_options
+libboost_thread
+libcurl
+libfftw
+libmpdclient
+libreadline8
+taglib
+
+# cmus and mpv
+alsa-lib
+libpulseaudio
+libavcodec6
+libavdevice6
+libavfilter6
+libavformat6
+libavutil6
+libswresample6
+libswscale6
+libass
+libdisplay-info
+libplacebo
+vulkan-loader
+
+# mako
+basu
