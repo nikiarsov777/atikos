@@ -25,6 +25,7 @@ ISO_TREE="$BUILD/iso-tree"
 ISO_OUT="$BUILD/bgos-live.iso"
 SQUASHFS="$BUILD/rootfs.squashfs"
 INITRAMFS="$BUILD/initramfs.img"
+. "$REPO_ROOT/rootfs/boot-layout.sh"
 
 log() { printf '[build-iso] %s\n' "$*"; }
 die() { printf '[build-iso] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -97,6 +98,10 @@ if ! has_installer_gui; then
     has_installer_gui || die "rootfs is missing zenity, python3, gnome-disks, or ntfsresize"
 fi
 
+# Package metadata and binaries under /usr can survive a partial bootstrap.
+# Check the paths needed by switch_root, runit and the desktop session.
+check_rootfs_boot_layout "$ROOTFS" || die "run ./build.sh to recreate the invalid rootfs"
+
 # --- 2. Kernel ---
 . "$REPO_ROOT/kernel/version.sh"
 KIMG="$ROOTFS/boot/vmlinuz-$BGOS_KERNEL_RELEASE"
@@ -137,7 +142,12 @@ log "building squashfs → $SQUASHFS"
 
 # The Live image uses the bgos account. Discard any inherited root verifier
 # before packaging, including when rebuilding from an existing rootfs.
-$SUDO usermod -R "$ROOTFS" -p '!' root
+# Edit /etc/shadow directly instead of usermod -R: on the freshly built
+# rootfs, shadow-utils' chroot mode can trip over missing login.defs or
+# stale lock files and fail with opaque "cannot open /etc/passwd" errors.
+if [ -f "$ROOTFS/etc/shadow" ] && grep -q '^root:' "$ROOTFS/etc/shadow"; then
+    $SUDO sed -i 's/^root:[^:]*:/root:!:/' "$ROOTFS/etc/shadow"
+fi
 
 rm -f "$SQUASHFS"
 

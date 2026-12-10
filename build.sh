@@ -4,11 +4,22 @@ set -euo pipefail
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOTFS="$REPO_ROOT/build/rootfs"
 ISO_OUT="$REPO_ROOT/build/bgos-live.iso"
+. "$REPO_ROOT/rootfs/boot-layout.sh"
 
 cd "$REPO_ROOT"
 mkdir -p "$REPO_ROOT/build"
-KERNEL_WORKDIR=$(mktemp -d "$REPO_ROOT/build/kernel-release.XXXXXXXX")
-trap 'rm -rf -- "$KERNEL_WORKDIR"' EXIT
+
+# Persistent kernel workdir: the extracted source tree and the compiled
+# objects live here across builds so incremental rebuilds take seconds
+# instead of hours. `kernel/build.sh` verifies the cached source against
+# `.bgos-source-inputs` before reusing it, so stale/tampered trees are
+# rejected automatically. Set CLEAN_KERNEL=1 to wipe the cache.
+KERNEL_WORKDIR="$REPO_ROOT/build/kernel"
+if [[ "${CLEAN_KERNEL:-0}" == 1 ]]; then
+    printf '[build] CLEAN_KERNEL=1 — wiping cached kernel workdir\n'
+    rm -rf -- "$KERNEL_WORKDIR"
+fi
+mkdir -p "$KERNEL_WORKDIR"
 WORKDIR="$KERNEL_WORKDIR" KERNEL_DOWNLOAD_DIR="$REPO_ROOT/build" \
     "$REPO_ROOT/kernel/build.sh"
 
@@ -27,7 +38,13 @@ if [[ -d "$ROOTFS" && ! -f "$ROOTFS/usr/share/bgos/rootfs-build" \
     printf '[build] found an incomplete rootfs; resuming it to reuse the XBPS cache\n'
     BOOTSTRAP_FORCE_REBUILD=0
 elif [[ -d "$ROOTFS" && "$BOOTSTRAP_FORCE_REBUILD" != 1 ]]; then
-    printf '[build] reusing the existing rootfs; set FORCE_REBUILD=1 for a clean rebuild\n'
+    if check_rootfs_boot_layout "$ROOTFS"; then
+        printf '[build] reusing the existing rootfs; set FORCE_REBUILD=1 for a clean rebuild\n'
+    else
+        ROOTFS_BACKUP="$(mktemp -d "$REPO_ROOT/build/rootfs-backup.XXXXXXXX")"
+        mv -- "$ROOTFS" "$ROOTFS_BACKUP/"
+        printf '[build] saved the invalid rootfs at %s/rootfs; bootstrapping a clean rootfs\n' "$ROOTFS_BACKUP"
+    fi
 fi
 while (( BOOTSTRAP_ATTEMPT <= BOOTSTRAP_MAX_ATTEMPTS )); do
     printf '[build] building desktop rootfs (attempt %s/%s)\n' \
@@ -55,6 +72,8 @@ while (( BOOTSTRAP_ATTEMPT <= BOOTSTRAP_MAX_ATTEMPTS )); do
     fi
     BOOTSTRAP_ATTEMPT=$((BOOTSTRAP_ATTEMPT + 1))
 done
+
+check_rootfs_boot_layout "$ROOTFS"
 
 printf '[build] installing BGOS kernel into rootfs\n'
 WORKDIR="$KERNEL_WORKDIR" "$REPO_ROOT/kernel/install-kernel.sh" "$ROOTFS"

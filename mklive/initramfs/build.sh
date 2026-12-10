@@ -53,9 +53,17 @@ done
 # ---------- 3. Dynamic libs busybox needs ----------
 # Void busybox е dynamically linked към glibc. Копираме ld-linux + libc.
 log "copying dynamic linker + libc"
+LOADER_NAME=ld-linux-x86-64.so.2
+if [ -x "$ROOTFS/usr/lib/$LOADER_NAME" ]; then
+    install -m 0755 "$ROOTFS/usr/lib/$LOADER_NAME" "$STAGING/lib64/$LOADER_NAME"
+elif [ -x "$ROOTFS/lib64/$LOADER_NAME" ]; then
+    install -m 0755 "$ROOTFS/lib64/$LOADER_NAME" "$STAGING/lib64/$LOADER_NAME"
+else
+    printf '[initramfs] missing glibc loader: %s\n' "$LOADER_NAME" >&2
+    exit 1
+fi
+
 for lib in \
-    lib/ld-linux-x86-64.so.2 \
-    lib64/ld-linux-x86-64.so.2 \
     usr/lib/libc.so.6 \
     usr/lib64/libc.so.6 \
     usr/lib/libresolv.so.2 \

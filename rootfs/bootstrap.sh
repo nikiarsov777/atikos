@@ -213,10 +213,13 @@ docker run --rm --privileged \
 
         echo "[bootstrap/container] removing bootstrap-only packages"
 
+        # NOTE: do NOT pass -R here. -R recursively removes orphaned
+        # dependencies, and base-files (owner of /etc/passwd with the root
+        # entry) gets dragged along because XBPS classifies it as
+        # auto-installed via base-voidstrap, even if it is also present in
+        # runtime.list. Removing just the meta-package is enough.
         xbps-remove \
-            -r \
-            /rootfs \
-            -R \
+            -r /rootfs \
             -y \
             base-voidstrap \
             2>/dev/null || true

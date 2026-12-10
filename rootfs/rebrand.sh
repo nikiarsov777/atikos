@@ -58,6 +58,43 @@ die() {
     die "rootfs missing /etc/group"
 
 # ---------------------------------------------------------------------------
+# Ensure core system accounts exist
+# ---------------------------------------------------------------------------
+# The Void bootstrap can leave /etc/passwd without a root entry if
+# base-files was removed as an orphan during base-voidstrap teardown.
+# Downstream tools (usermod, mksquashfs targets, chroot login) assume a
+# root user exists, so re-create the canonical entries if they are gone.
+if ! grep -q '^root:' "$ROOTFS/etc/passwd"; then
+    log "restoring missing root entry in /etc/passwd"
+    # Prepend so root is uid 0 at the top, matching the Void default.
+    printf 'root:x:0:0:root:/root:/bin/bash\n%s' \
+        "$(cat "$ROOTFS/etc/passwd")" > "$ROOTFS/etc/passwd.new"
+    mv "$ROOTFS/etc/passwd.new" "$ROOTFS/etc/passwd"
+    chmod 644 "$ROOTFS/etc/passwd"
+fi
+if ! grep -q '^root:' "$ROOTFS/etc/group"; then
+    log "restoring missing root group"
+    printf 'root:x:0:\n%s' \
+        "$(cat "$ROOTFS/etc/group")" > "$ROOTFS/etc/group.new"
+    mv "$ROOTFS/etc/group.new" "$ROOTFS/etc/group"
+    chmod 644 "$ROOTFS/etc/group"
+fi
+if [ ! -f "$ROOTFS/etc/shadow" ] || ! grep -q '^root:' "$ROOTFS/etc/shadow"; then
+    log "restoring locked root entry in /etc/shadow"
+    touch "$ROOTFS/etc/shadow"
+    # '!' = locked password; matches Void's default. Live-image build-iso.sh
+    # also calls `usermod -p '!' root` later which will be a no-op now.
+    printf 'root:!:%s:0:99999:7:::\n%s' \
+        "$(( $(date +%s) / 86400 ))" \
+        "$(cat "$ROOTFS/etc/shadow")" > "$ROOTFS/etc/shadow.new"
+    mv "$ROOTFS/etc/shadow.new" "$ROOTFS/etc/shadow"
+    chmod 600 "$ROOTFS/etc/shadow"
+fi
+mkdir -p "$ROOTFS/root"
+chmod 700 "$ROOTFS/root"
+chown 0:0 "$ROOTFS/root" 2>/dev/null || true
+
+# ---------------------------------------------------------------------------
 # /etc/os-release
 # ---------------------------------------------------------------------------
 
@@ -188,19 +225,26 @@ install -Dm644 \
 
 log "configuring BGOS user"
 
+# Create bgos user by direct file edit (see comment on group management
+# below for why we avoid shadow-utils' -R chroot mode).
+if ! grep -q '^bgos:x:1000:' "$ROOTFS/etc/group"; then
+    printf 'bgos:x:1000:\n' >> "$ROOTFS/etc/group"
+fi
 if ! grep -q '^bgos:' "$ROOTFS/etc/passwd"; then
-    groupadd -R "$ROOTFS" -g 1000 bgos 2>/dev/null || true
-
-    useradd -R "$ROOTFS" \
-        -u 1000 \
-        -g 1000 \
-        -d /home/bgos \
-        -s /bin/bash \
-        bgos 2>/dev/null || true
+    printf 'bgos:x:1000:1000::/home/bgos:/bin/bash\n' \
+        >> "$ROOTFS/etc/passwd"
 fi
 
 # BGOS desktop user is passwordless for the automatic tty1 login.
-passwd -R "$(readlink -f "$ROOTFS")" -d bgos
+# `passwd -R` needs the caller's UID in the chroot's /etc/passwd, which is
+# not guaranteed here (root on host may not exist inside the fresh rootfs).
+# Edit shadow directly to remove the password field.
+if [ -f "$ROOTFS/etc/shadow" ] && grep -q '^bgos:' "$ROOTFS/etc/shadow"; then
+    sed -i 's/^bgos:[^:]*:/bgos::/' "$ROOTFS/etc/shadow"
+else
+    printf 'bgos::%s:0:99999:7:::\n' "$(( $(date +%s) / 86400 ))" \
+        >> "$ROOTFS/etc/shadow"
+fi
 
 mkdir -p "$ROOTFS/home/bgos"
 install -Dm644 \
@@ -260,15 +304,77 @@ else
     die "seatd service directory missing"
 fi
 
+# --- Group management ---------------------------------------------------
+#
+# We do NOT use `usermod -R` / `groupadd -R` here. Those tools chroot into
+# $ROOTFS and rely on shadow-utils plumbing (login.defs, lock files,
+# libnss working inside the chroot). On a freshly-bootstrapped BGOS
+# rootfs any of those can be missing or stale, producing opaque errors
+# like `usermod: cannot open /etc/passwd` even though the file is right
+# there and readable.
+#
+# Direct /etc/group editing is reliable: the file format is simple, we
+# are the only writer, and we hold a per-call lock via a temp file +
+# atomic rename.
+
+GROUP_FILE="$ROOTFS/etc/group"
+
+# ensure_group NAME [GID]
+ensure_group() {
+    _name="$1"
+    _gid="${2:-}"
+    grep -q "^${_name}:" "$GROUP_FILE" && return 0
+    if [ -z "$_gid" ]; then
+        # Pick the next free system GID (<1000), starting at 900 so we do
+        # not collide with distro-managed system groups that may appear
+        # later. Fall back to 'x' letting nss assign if we somehow run
+        # out, but 100 slots is plenty for the handful of groups below.
+        _gid=900
+        while grep -q ":x:${_gid}:" "$GROUP_FILE"; do
+            _gid=$((_gid + 1))
+            [ "$_gid" -lt 1000 ] || die "ran out of system GIDs for $_name"
+        done
+    fi
+    log "creating group $_name (gid=$_gid)"
+    printf '%s:x:%s:\n' "$_name" "$_gid" >> "$GROUP_FILE"
+}
+
+# add_user_to_group USER GROUP — idempotent, direct /etc/group edit.
+add_user_to_group() {
+    _user="$1"
+    _grp="$2"
+    grep -q "^${_grp}:" "$GROUP_FILE" || {
+        log "warn: group $_grp missing when adding $_user; skipping"
+        return 0
+    }
+    # Already a member?
+    awk -F: -v g="$_grp" -v u="$_user" '
+        $1 == g {
+            n = split($4, m, ",")
+            for (i = 1; i <= n; i++) if (m[i] == u) { found = 1; exit }
+        }
+        END { exit found ? 0 : 1 }
+    ' "$GROUP_FILE" && return 0
+
+    tmp="$GROUP_FILE.bgos.$$"
+    awk -F: -v OFS=: -v g="$_grp" -v u="$_user" '
+        $1 == g {
+            if ($4 == "") $4 = u
+            else          $4 = $4 "," u
+        }
+        { print }
+    ' "$GROUP_FILE" > "$tmp"
+    mv -f "$tmp" "$GROUP_FILE"
+    chmod 644 "$GROUP_FILE"
+}
+
 # Start exactly one network manager automatically during runit boot.
 if [ -d "$ROOTFS/etc/sv/NetworkManager" ]; then
     rm -f "$RUNSVDIR/dhcpcd" "$RUNSVDIR/wpa_supplicant"
     ln -snf /etc/sv/NetworkManager "$RUNSVDIR/NetworkManager"
     log "enabled NetworkManager; disabled competing dhcpcd/wpa_supplicant services"
-    if ! grep -q '^network:' "$ROOTFS/etc/group"; then
-        groupadd -R "$ROOTFS" network
-    fi
-    usermod -R "$ROOTFS" -a -G network bgos
+    ensure_group network
+    add_user_to_group bgos network
 elif [ -d "$ROOTFS/etc/sv/dhcpcd" ]; then
     rm -f "$RUNSVDIR/NetworkManager" "$RUNSVDIR/wpa_supplicant"
     ln -snf /etc/sv/dhcpcd "$RUNSVDIR/dhcpcd"
@@ -277,11 +383,19 @@ else
     die "no supported network service found in rootfs"
 fi
 
-usermod -R "$ROOTFS" -a -G _seatd,video,audio bgos
-if ! grep -q '^wheel:' "$ROOTFS/etc/group"; then
-    groupadd -R "$ROOTFS" wheel
-fi
-usermod -R "$ROOTFS" -a -G wheel bgos
+# Core desktop groups. Normally created by package postinst scripts
+# (seatd, alsa-utils, eudev), but the bootstrap runs those in a
+# container that may skip postinst for a target rootfs, so we recreate
+# them deterministically here.
+ensure_group _seatd
+ensure_group video
+ensure_group audio
+ensure_group input
+ensure_group rtusers
+ensure_group wheel
+for grp in _seatd video audio input wheel; do
+    add_user_to_group bgos "$grp"
+done
 
 # Live media uses automatic login and an ephemeral root overlay. Allowing the
 # live user to administer that session without a password is intentional.

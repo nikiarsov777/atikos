@@ -57,10 +57,12 @@ exec qemu-system-x86_64 \
     \
     -drive file="$IMG",format=raw,if=virtio,snapshot=on \
     \
-    -vga std \
+    -vga none \
+    -device virtio-vga-gl \
     -display "$DISPLAY_OPT" \
     \
     -device virtio-keyboard-pci \
+    -device virtio-tablet-pci \
     \
     -serial file:/tmp/bgos-qemu-serial.log \
     \
