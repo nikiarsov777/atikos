@@ -42,6 +42,7 @@ polkit                 # optional; needed by network managers/desktop tools
 # --- Networking essentials ---
 iproute2               # ip, ss (replaces net-tools)
 iputils                # ping
+traceroute             # trace the network path to a host
 dhcpcd                 # default DHCP client
 linux-firmware-network # Wi-Fi firmware needed for common wireless adapters
 openssh                # ssh server + client (sysadmin baseline)
