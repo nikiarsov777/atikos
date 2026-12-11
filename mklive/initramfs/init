@@ -169,36 +169,72 @@ esac
 [ -s /etc/atikos-live.sha256 ] || die "live image verification manifest missing"
 
 verify_live_source() {
+    # Quick-fail: skip devices that obviously aren't the live media so we
+    # don't spam sha256sum errors over random partitions (ESP, host disks).
+    [ -f /live-source/live/rootfs.squashfs ] || return 1
     cd /live-source || return 1
     while read -r expected path; do
-        actual=$(sha256sum "$path") || return 1
+        if ! actual=$(sha256sum "$path" 2>/dev/null); then
+            return 1
+        fi
         [ "${actual%% *}" = "$expected" ] || return 1
     done < /etc/atikos-live.sha256
 }
 
 try_live_source() {
     [ -b "$1" ] || return 1
-    mount -t iso9660 -o ro,nodev,nosuid,noexec "$1" /live-source 2>/dev/null ||
-        return 1
+    log "trying $1"
+    # Try iso9660 first (CD/DVD, hybrid ISO burned to USB); fall back to
+    # auto-detect (udf, vfat) so USB installs with other FS also verify.
+    if ! mount -t iso9660 -o ro "$1" /live-source 2>/run/mount.err; then
+        if ! mount -o ro "$1" /live-source 2>>/run/mount.err; then
+            log "  mount failed: $(cat /run/mount.err 2>/dev/null)"
+            return 1
+        fi
+    fi
     if (verify_live_source); then
         log "verified atikOS live media on $1"
         SOURCE_DEV=$1
         return 0
     fi
-    log "live media verification failed on $1"
+    log "  verification failed (hash mismatch) on $1"
     umount /live-source || die "could not unmount rejected live media"
     return 1
 }
 
 log "searching for verified atikOS live media: $LABEL"
 SOURCE_DEV=""
-label_device="$(blkid -L "$LABEL" 2>/dev/null || true)"
-if ! try_live_source "$label_device"; then
-    for dev in /dev/sr* /dev/sd* /dev/vd* /dev/nvme*n* /dev/mmcblk*; do
+
+# USB stick enumeration on real hardware can be slow (BIOS hands off slowly,
+# usb-storage settles asynchronously). Retry the whole scan for up to ~30s,
+# checking label + scanning whole-disk and partition nodes each pass.
+scan_pass=0
+while [ "$scan_pass" -lt 15 ]; do
+    log "scan pass $((scan_pass + 1)) — block devices:"
+    for d in /sys/block/*; do [ -e "$d" ] && log "  - ${d##*/}"; done
+
+    label_device="$(blkid -L "$LABEL" 2>/dev/null || true)"
+    if [ -n "$label_device" ]; then
+        log "blkid label hit: $label_device"
+        try_live_source "$label_device" && break
+    fi
+
+    for dev in \
+        /dev/sr* \
+        /dev/sd* /dev/sd*[0-9] \
+        /dev/vd* /dev/vd*[0-9] \
+        /dev/nvme*n* /dev/nvme*n*p[0-9]* \
+        /dev/mmcblk* /dev/mmcblk*p[0-9]*; do
+        [ -b "$dev" ] || continue
         [ "$dev" != "$label_device" ] || continue
-        try_live_source "$dev" && break
+        try_live_source "$dev" && break 2
     done
-fi
+
+    log "no media this pass; waiting for USB to settle..."
+    sleep 2
+    scan_pass=$((scan_pass + 1))
+done
+
 [ -n "$SOURCE_DEV" ] || die "no verified atikOS live media found"
 
 # ---------- 5. Mount SquashFS ----------

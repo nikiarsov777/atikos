@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+// atikOS Live polkit rules.
+//
+// Rationale: this file lives on the live overlay only. The live medium is
+// ephemeral; its only purpose is to install atikOS. Any local/active user
+// gets unattended authorization for the disk and session actions the
+// installer and GUI partition editors need. On an installed system this
+// file is NOT present.
+polkit.addRule(function(action, subject) {
+    // Only local sessions; refuse remote/D-Bus-only callers to keep the
+    // rule from being abused if someone plumbs the live image over the
+    // network.
+    if (!subject.local) {
+        return null;
+    }
+
+    // udisks2 action families (partition create/delete/resize,
+    // filesystem mount/unmount/format, LUKS, loop, power management).
+    if (action.id.indexOf("org.freedesktop.udisks2.") === 0 ||
+        action.id.indexOf("org.freedesktop.UDisks2.") === 0) {
+        return polkit.Result.YES;
+    }
+
+    // Installer helpers that reach back through polkit via pkexec/systemd.
+    if (action.id === "org.freedesktop.policykit.exec" ||
+        action.id === "org.freedesktop.systemd1.manage-units" ||
+        action.id === "org.freedesktop.login1.power-off" ||
+        action.id === "org.freedesktop.login1.reboot" ||
+        action.id === "org.freedesktop.login1.power-off-multiple-sessions" ||
+        action.id === "org.freedesktop.login1.reboot-multiple-sessions") {
+        return polkit.Result.YES;
+    }
+
+    return null;
+});

@@ -304,6 +304,23 @@ else
     die "seatd service directory missing"
 fi
 
+# polkitd — required so udisks2/Calamares/atikos-install-gui can authorize
+# partition operations without password prompts (combined with the
+# live-overlay polkit rule). Not fatal if absent (package may be optional).
+if [ -d "$ROOTFS/etc/sv/polkitd" ]; then
+    ln -snf /etc/sv/polkitd "$RUNSVDIR/polkitd"
+    log "enabled polkitd"
+else
+    log "warn: /etc/sv/polkitd missing — udisks2 operations may fail with 'Not authorized'"
+fi
+
+# udisks2 is D-Bus activated so service enablement is optional, but if the
+# package ships a runit service, link it to pre-start the daemon.
+if [ -d "$ROOTFS/etc/sv/udisks2" ]; then
+    ln -snf /etc/sv/udisks2 "$RUNSVDIR/udisks2"
+    log "enabled udisks2"
+fi
+
 # --- Group management ---------------------------------------------------
 #
 # We do NOT use `usermod -R` / `groupadd -R` here. Those tools chroot into
