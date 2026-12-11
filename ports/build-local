@@ -31,6 +31,7 @@ b0ba4537258d2b848fd07dedb1044dab132de3fb3f1976d240da40a7dee1b8cf  lxc-6.0.6.tar.
 2aa0e420e4ea89ea34a833f4c4eced96a35b51a9ee8568b232692729b60b064d  qemu-10.2.3.tar.xz
 a8b164386494cb85bb255a415a3f5f80afe7a0c4491da5d113b3a0f951087e65  htop-3.5.3.tar.xz
 e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e  tmux-3.8.tar.gz
+270e55f04915bfcecb5db8feb959d4c5ba86a48c094520a4f1c07571e1c79c59  nmap-7.993.tar.bz2
 CHECKSUMS
 
 source_work=$(mktemp -d "$repo/build/port-local/work/sources.XXXXXXXX")
@@ -42,7 +43,8 @@ for archive in joe-4.8.tar.gz thunar-4.20.10.tar.bz2 mc-4.8.33.tar.xz \
     mpv-0.42.0.tar.gz mako-1.11.0.tar.gz aerc-0.22.1.tar.gz \
     neomutt-20260616.tar.gz meli-0.8.13.tar.gz claws-mail-4.4.0.tar.xz \
     nginx-1.30.9.tar.gz lighttpd-1.4.85.tar.xz h2o-52a347613224200d184b8272815bc5fa8cdd5878.tar.gz \
-    vscode-1.150.0.tar.gz lxc-6.0.6.tar.gz qemu-10.2.3.tar.xz +    htop-3.5.3.tar.xz tmux-3.8.tar.gz; do
+    vscode-1.150.0.tar.gz lxc-6.0.6.tar.gz qemu-10.2.3.tar.xz \
+    htop-3.5.3.tar.xz tmux-3.8.tar.gz nmap-7.993.tar.bz2; do
     tar -xf "$archive" -C "$source_work"
 done
 tar -I 'xz --format=lzip' -xf mupdf-1.28.0-source.tar.lz -C "$source_work"
@@ -61,7 +63,7 @@ nice -n 10 bwrap --unshare-user --unshare-pid --die-with-parent \
             imv:5.0.1 ncmpcpp:0.10.1 cmus:2.12.0 mpv:0.42.0 mako:1.11.0 \
             aerc:0.22.1 neomutt:20260616 meli:0.8.13 claws-mail:4.4.0 \
             nginx:1.30.9 lighttpd:1.4.85 h2o:2.3.0-dev.52a3476 \
-            lxc:6.0.6 qemu:10.2.3 htop:3.5.3 tmux:3.8; do
+            lxc:6.0.6 qemu:10.2.3 htop:3.5.3 tmux:3.8 nmap:7.993; do
             package=${spec%:*}
             version=${spec#*:}
             prefix=/port/$package-$version

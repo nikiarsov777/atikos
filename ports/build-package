@@ -10,7 +10,7 @@ case "$version" in
 esac
 manual=false
 case "$alias" in
-    lxc|qemu|tmux) terminal=false; manual=true ;;
+    lxc|qemu|tmux|nmap) terminal=false; manual=true ;;
     joe|mc|ncmpcpp|cmus|aerc|neomutt|meli|htop) terminal=true ;;
     thunar|mupdf|imv|mpv|mako|claws-mail|nginx|lighttpd|h2o|vscode) terminal=false ;;
     zathura)
@@ -144,6 +144,11 @@ elif [ "$alias" = imv ] || [ "$alias" = mpv ] || [ "$alias" = mako ] || [ "$alia
 else
     case "$alias" in
         mc) set -- --with-screen=slang --without-x ;;
+        nmap)
+            set -- --without-zenmap --without-ndiff --without-ncat --without-nping \
+                --with-libpcap=included --with-libpcre=included \
+                --with-libssh2=included --with-liblua=included
+            ;;
         ncmpcpp)
             autoreconf -fi
             set -- --enable-clock --enable-outputs --enable-unicode --enable-visualizer \
@@ -186,6 +191,9 @@ if [ "$alias" = nginx ]; then
     mkdir -p "$package/bin"
     sed "s|@PREFIX@|/port/$name|g" "$repo/ports/http/nginx-launch" > "$package/bin/nginx"
     chmod 755 "$package/bin/nginx"
+fi
+if [ "$alias" = nmap ]; then
+    install -Dm644 LICENSE "$package/share/licenses/nmap/LICENSE"
 fi
 [ -x "$package/bin/$alias" ]
 if [ -d "$package/share/glib-2.0/schemas" ]; then

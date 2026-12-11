@@ -30,6 +30,9 @@ Run `htop` from your terminal for interactive use. Activate tmux with
 attach to a session. Deactivation removes the command link. Use tmux itself
 to close sessions.
 
+Run `sudo port ignite on nmap` to make the `nmap` command available for
+manual use. The port includes the command-line scanner and its data files.
+
 Pass the current desktop session's environment through sudo when starting
 Thunar, Zathura, MuPDF, imv, mpv, mako, Claws Mail, or Code - OSS.
 
@@ -112,6 +115,7 @@ then run the build commands from the BGOS checkout.
 ./ports/build-package qemu VERSION /path/to/qemu-source
 ./ports/build-package htop VERSION /path/to/htop-source
 ./ports/build-package tmux VERSION /path/to/tmux-source
+./ports/build-package nmap VERSION /path/to/nmap-source
 BUILD_SOURCEVERSION=COMMIT ./ports/build-package vscode VERSION /path/to/vscode-source
 ```
 
@@ -131,7 +135,7 @@ Commander 4.8.33, Zathura 2026.10.23, zathura-pdf-poppler 2026.07.18, MuPDF
 aerc 0.22.1, NeoMutt 20260616, meli 0.8.13, Claws Mail 4.4.0,
 nginx 1.30.9, lighttpd 1.4.85, and H2O 2.3.0-dev at upstream commit
 `52a347613224200d184b8272815bc5fa8cdd5878`, plus VS Code 1.150.0, LXC 6.0.6
-and QEMU 10.2.3, htop 3.5.3, and tmux 3.8.
+and QEMU 10.2.3, htop 3.5.3, tmux 3.8, and Nmap 7.993.
 The archive names and checksums are in `build-local`. Install
 the Zathura and zathura-pdf-poppler build dependencies from Void, with
 SyncTeX optional, and the MuPDF development libraries for OpenGL, X11,
@@ -161,6 +165,8 @@ packaging, and the Void development packages for GLib, GTK 3, Pixman and
 libslirp. Use the QEMU release archive with its bundled source subprojects.
 htop and tmux use the ncurses development libraries. tmux also uses libevent
 and Bison.
+Nmap uses the OpenSSL development package and the libraries bundled in its
+source archive.
 
 Code - OSS uses Node.js 24.22.3 and pnpm 12.16.0. Provide them on the build
 shell's PATH, or place the toolchain under `build/port-local/work/vscode-node`
