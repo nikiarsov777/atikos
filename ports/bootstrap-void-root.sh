@@ -60,7 +60,7 @@ docker run --rm --privileged \
             libnsgif-devel inih-devel libxkbcommon-devel desktop-file-utils \
             hicolor-icon-theme ca-certificates \
             libcap-devel libseccomp-devel libapparmor-devel libselinux-devel libsepol-devel \
-            libslirp-devel pixman-devel python3-packaging
+            libslirp-devel pixman-devel python3-packaging libevent-devel
     '
 
 # Make the root user-owned so build-local can bind-mount it read-only and

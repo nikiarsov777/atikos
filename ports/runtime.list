@@ -91,3 +91,6 @@ libselinux
 libslirp
 pixman
 wget
+
+# tmux
+libevent

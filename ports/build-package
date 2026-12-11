@@ -10,8 +10,8 @@ case "$version" in
 esac
 manual=false
 case "$alias" in
-    lxc|qemu) terminal=false; manual=true ;;
-    joe|mc|ncmpcpp|cmus|aerc|neomutt|meli) terminal=true ;;
+    lxc|qemu|tmux) terminal=false; manual=true ;;
+    joe|mc|ncmpcpp|cmus|aerc|neomutt|meli|htop) terminal=true ;;
     thunar|mupdf|imv|mpv|mako|claws-mail|nginx|lighttpd|h2o|vscode) terminal=false ;;
     zathura)
         terminal=false

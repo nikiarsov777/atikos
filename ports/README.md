@@ -17,13 +17,18 @@ in `/var/lib/port/ignited.json`; the serialization lock is `/run/port.lock`.
 Package trees stay under `/port/<name>/`, which contains only software.
 
 Package commands run as the invoking user, or as the BGOS account when invoked
-directly by root. JOE, Midnight Commander, ncmpcpp, and cmus start in detached
+directly by root. JOE, Midnight Commander, ncmpcpp, cmus, and htop start in detached
 pseudoterminals. Invoke `joe`, `mc`, or `ncmpcpp` from your terminal for
 interactive use. ncmpcpp needs a running MPD server configured in the client.
 Use the port's `bin/cmus-remote` to control the supervised cmus instance.
 aerc, NeoMutt, and meli also start in detached pseudoterminals. Run the client
 from your terminal for interactive account setup. Claws Mail opens its
 account setup in the desktop session.
+
+Run `htop` from your terminal for interactive use. Activate tmux with
+`sudo port ignite on tmux`, then run `tmux` from your terminal to create or
+attach to a session. Deactivation removes the command link. Use tmux itself
+to close sessions.
 
 Pass the current desktop session's environment through sudo when starting
 Thunar, Zathura, MuPDF, imv, mpv, mako, Claws Mail, or Code - OSS.
@@ -105,6 +110,8 @@ then run the build commands from the BGOS checkout.
 ./ports/build-package h2o VERSION /path/to/h2o-source
 ./ports/build-package lxc VERSION /path/to/lxc-source
 ./ports/build-package qemu VERSION /path/to/qemu-source
+./ports/build-package htop VERSION /path/to/htop-source
+./ports/build-package tmux VERSION /path/to/tmux-source
 BUILD_SOURCEVERSION=COMMIT ./ports/build-package vscode VERSION /path/to/vscode-source
 ```
 
@@ -124,7 +131,7 @@ Commander 4.8.33, Zathura 2026.10.23, zathura-pdf-poppler 2026.07.18, MuPDF
 aerc 0.22.1, NeoMutt 20260616, meli 0.8.13, Claws Mail 4.4.0,
 nginx 1.30.9, lighttpd 1.4.85, and H2O 2.3.0-dev at upstream commit
 `52a347613224200d184b8272815bc5fa8cdd5878`, plus VS Code 1.150.0, LXC 6.0.6
-and QEMU 10.2.3.
+and QEMU 10.2.3, htop 3.5.3, and tmux 3.8.
 The archive names and checksums are in `build-local`. Install
 the Zathura and zathura-pdf-poppler build dependencies from Void, with
 SyncTeX optional, and the MuPDF development libraries for OpenGL, X11,
@@ -152,6 +159,8 @@ LXC uses Meson and the Void development packages for libcap, libseccomp,
 AppArmor, SELinux, OpenSSL and D-Bus. QEMU uses Meson, Ninja, Python
 packaging, and the Void development packages for GLib, GTK 3, Pixman and
 libslirp. Use the QEMU release archive with its bundled source subprojects.
+htop and tmux use the ncurses development libraries. tmux also uses libevent
+and Bison.
 
 Code - OSS uses Node.js 24.22.3 and pnpm 12.16.0. Provide them on the build
 shell's PATH, or place the toolchain under `build/port-local/work/vscode-node`

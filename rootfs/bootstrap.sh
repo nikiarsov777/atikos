@@ -85,6 +85,7 @@ resolve() {
 BOOTSTRAP_PKGS="$(resolve "$PKG_DIR/bootstrap.list" | tr '\n' ' ')"
 RUNTIME_PKGS="$(resolve "$PKG_DIR/runtime.list" | tr '\n' ' ')"
 PORT_MAKO=0
+PORT_DEV_PKGS=""
 if [ -f "$REPO_ROOT/build/ports/catalog.json" ]; then
     RUNTIME_PKGS="$RUNTIME_PKGS $(resolve "$REPO_ROOT/ports/runtime.list" | tr '\n' ' ')"
     for binary in "$REPO_ROOT"/build/ports/mako-*/bin/mako; do
@@ -92,6 +93,14 @@ if [ -f "$REPO_ROOT/build/ports/catalog.json" ]; then
             PORT_MAKO=1
             break
         fi
+    done
+    for package in htop tmux; do
+        for binary in "$REPO_ROOT"/build/ports/"$package"-*/bin/"$package"; do
+            if [ -x "$binary" ]; then
+                PORT_DEV_PKGS="$PORT_DEV_PKGS $package"
+                break
+            fi
+        done
     done
 fi
 
@@ -107,10 +116,11 @@ if [ -n "${INCLUDE_DESKTOP:-}" ]; then
 fi
 
 if [ -n "${INCLUDE_DEV:-}" ]; then
-    DEV_PKGS="$(
-        resolve "$PKG_DIR/dev.list" |
-        tr '\n' ' '
-    )"
+    DEV_PKGS="$(resolve "$PKG_DIR/dev.list")"
+    for package in $PORT_DEV_PKGS; do
+        DEV_PKGS="$(printf '%s\n' "$DEV_PKGS" | sed "/^$package\$/d")"
+    done
+    DEV_PKGS="$(printf '%s\n' "$DEV_PKGS" | tr '\n' ' ')"
 fi
 
 [ -n "$BOOTSTRAP_PKGS" ] ||
@@ -155,6 +165,7 @@ docker run --rm --privileged \
     -e VOID_REPO="$VOID_REPO" \
     -e INCLUDE_DESKTOP="${INCLUDE_DESKTOP:-}" \
     -e PORT_MAKO="$PORT_MAKO" \
+    -e PORT_DEV_PKGS="$PORT_DEV_PKGS" \
     "$VOID_IMAGE" \
     sh -c "
         set -eu
@@ -190,6 +201,13 @@ docker run --rm --privileged \
             echo '[bootstrap/container] switching mako to the BGOS port'
             xbps-remove -r /rootfs -y mako
         fi
+
+        for package in \$PORT_DEV_PKGS; do
+            if xbps-query -r /rootfs \"\$package\" >/dev/null 2>&1; then
+                echo \"[bootstrap/container] switching \$package to the BGOS port\"
+                xbps-remove -r /rootfs -y \"\$package\"
+            fi
+        done
 
         echo '[bootstrap/container] configuring en_US.UTF-8 locale'
 
