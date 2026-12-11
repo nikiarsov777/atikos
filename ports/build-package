@@ -8,7 +8,9 @@ source_dir=$(cd "${3:?source directory required}" && pwd)
 case "$version" in
     ''|*[!0-9A-Za-z._-]*) echo "Invalid version" >&2; exit 2 ;;
 esac
+manual=false
 case "$alias" in
+    lxc|qemu) terminal=false; manual=true ;;
     joe|mc|ncmpcpp|cmus|aerc|neomutt|meli) terminal=true ;;
     thunar|mupdf|imv|mpv|mako|claws-mail|nginx|lighttpd|h2o|vscode) terminal=false ;;
     zathura)
@@ -102,6 +104,26 @@ elif [ "$alias" = vscode ]; then
     [ -x "$package/lib/vscode/bin/code-oss" ]
     sed "s|@PREFIX@|/port/$name|g" "$repo/ports/vscode-launch" > "$package/bin/vscode"
     chmod 755 "$package/bin/vscode"
+elif [ "$alias" = lxc ]; then
+    # BGOS has no preconfigured LXC bridge.
+    cp config/etc/default.conf.unknown config/etc/default.conf.lxcbr
+    meson setup "$work/meson" --prefix="/port/$name" --libdir=lib --sbindir=libexec \
+        --localstatedir=/var --wrap-mode=nodownload \
+        -Dtools=false -Dtools-multicall=true -Dinstall-init-files=false \
+        -Dinstall-state-dirs=false -Dspecfile=false -Dman=false \
+        "-Dc_link_args=-Wl,-rpath=/port/$name/lib"
+    meson compile -C "$work/meson" -j 1
+    meson install -C "$work/meson" --no-rebuild --destdir "$work/stage"
+    chmod u-s "$package/libexec/lxc/lxc-user-nic"
+elif [ "$alias" = qemu ]; then
+    mkdir "$work/qemu"
+    cd "$work/qemu"
+    "$work/source/configure" --prefix="/port/$name" --target-list=x86_64-softmmu \
+        --disable-download --disable-docs --without-default-features \
+        --enable-tools --enable-gtk --enable-pixman --enable-slirp --enable-kvm --enable-tcg
+    make -j4
+    make -j1 install DESTDIR="$work/stage"
+    ln -s qemu-system-x86_64 "$package/bin/qemu"
 elif [ "$alias" = h2o ]; then
     cmake -S . -B "$work/cmake" -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX="/port/$name" -DWITHOUT_LIBS=ON -DWITH_MRUBY=OFF
@@ -169,7 +191,7 @@ fi
 if [ -d "$package/share/glib-2.0/schemas" ]; then
     glib-compile-schemas "$package/share/glib-2.0/schemas"
 fi
-python3 - "$store" "$package" "$name" "$alias" "$version" "$terminal" <<'PY'
+python3 - "$store" "$package" "$name" "$alias" "$version" "$terminal" "$manual" <<'PY'
 from datetime import date
 import fcntl
 import json
@@ -178,7 +200,7 @@ import tempfile
 import sys
 
 store, package = map(Path, sys.argv[1:3])
-name, alias, version, terminal = sys.argv[3:]
+name, alias, version, terminal, manual = sys.argv[3:]
 catalog = store / "catalog.json"
 service_args = {
     "thunar": ["--daemon"],
@@ -205,6 +227,8 @@ with (store.parent / ".port-build.lock").open("a") as lock:
                         date_updated=date.today().isoformat(), size=f"{size} B",
                         terminal=terminal == "true",
                         args=service_args.get(alias, [])))
+    if manual == "true":
+        records[-1]["manual"] = True
     package.rename(store / name)
     try:
         with tempfile.NamedTemporaryFile(mode="w", dir=store, delete=False) as output:

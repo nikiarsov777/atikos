@@ -8,9 +8,9 @@
 | `port list` | no | catalog as a table with per-package activation status |
 | `port status` | no | only ignited packages with remaining time and target user |
 | `port info ALIAS` | no | catalog + runtime details for one package |
-| `sudo port ignite on NAME` | yes | start the package through runit (permanent) |
+| `sudo port ignite on NAME` | yes | activate the package (permanent) |
 | `sudo port ignite on HOURS NAME` | yes | start with an auto-off deadline in whole hours |
-| `sudo port ignite off NAME` | yes | stop the package and remove its service |
+| `sudo port ignite off NAME` | yes | deactivate the package and stop its service, if present |
 
 Catalog lives in `/var/lib/port/catalog.json`; the activation manifest lives
 in `/var/lib/port/ignited.json`; the serialization lock is `/run/port.lock`.
@@ -47,6 +47,20 @@ repository and uses the upstream Electron release. It ships the upstream
 Code - OSS branding and extension configuration. Activate `vscode` from the
 desktop session using the same sudo invocation above. Once active, `vscode`
 also accepts the upstream command-line options and paths to open.
+
+## LXC and QEMU
+
+`sudo port ignite on lxc` and `sudo port ignite on qemu` put the commands on
+PATH for manual use. Deactivation and timed expiry remove the command links.
+Stop running containers and VMs from their own tools before deactivating the
+package.
+
+- Use `sudo lxc ls` to list containers and `sudo lxc start -n NAME` to start
+  an existing container. Root-owned container data lives in `/var/lib/lxc`.
+  The bundled default configuration gives containers a loopback interface.
+- Use `qemu -accel tcg -m 2048 -cdrom /path/to/guest.iso` to boot an x86-64
+  guest. QEMU includes GTK display support and user-mode networking.
+  Run `/port/qemu-10.2.3/bin/qemu-img` to manage disk images.
 
 ## Local web servers
 
@@ -89,12 +103,14 @@ then run the build commands from the BGOS checkout.
 ./ports/build-package nginx VERSION /path/to/nginx-source
 ./ports/build-package lighttpd VERSION /path/to/lighttpd-source
 ./ports/build-package h2o VERSION /path/to/h2o-source
+./ports/build-package lxc VERSION /path/to/lxc-source
+./ports/build-package qemu VERSION /path/to/qemu-source
 BUILD_SOURCEVERSION=COMMIT ./ports/build-package vscode VERSION /path/to/vscode-source
 ```
 
 Use the release version in place of VERSION and the upstream Git commit in
-place of COMMIT. The C and Rust builds use one build job
-and a per-process virtual memory cap of 2 GiB, or 4 GiB for meli. The script
+place of COMMIT. The C and Rust builds use one build job, with four for QEMU.
+They use a per-process virtual memory cap of 2 GiB, or 4 GiB for meli. The script
 stages binaries and metadata in `build/ports`. The normal BGOS rootfs build
 copies the staged packages into `/port`. The image also needs the shared libraries required by
 the selected source releases.
@@ -107,7 +123,8 @@ Commander 4.8.33, Zathura 2026.10.23, zathura-pdf-poppler 2026.07.18, MuPDF
 1.28.0, imv 5.0.1, ncmpcpp 0.10.1, cmus 2.12.0, mpv 0.42.0, mako 1.11.0,
 aerc 0.22.1, NeoMutt 20260616, meli 0.8.13, Claws Mail 4.4.0,
 nginx 1.30.9, lighttpd 1.4.85, and H2O 2.3.0-dev at upstream commit
-`52a347613224200d184b8272815bc5fa8cdd5878`, plus VS Code 1.150.0.
+`52a347613224200d184b8272815bc5fa8cdd5878`, plus VS Code 1.150.0, LXC 6.0.6
+and QEMU 10.2.3.
 The archive names and checksums are in `build-local`. Install
 the Zathura and zathura-pdf-poppler build dependencies from Void, with
 SyncTeX optional, and the MuPDF development libraries for OpenGL, X11,
@@ -130,6 +147,11 @@ GPGME, libnotmuch, SASL, SQLite and the DocBook toolchain. Claws Mail uses GTK
 
 The web server builds use the OpenSSL and zlib development libraries.
 nginx and lighttpd also use PCRE2. H2O uses CMake and Ninja.
+
+LXC uses Meson and the Void development packages for libcap, libseccomp,
+AppArmor, SELinux, OpenSSL and D-Bus. QEMU uses Meson, Ninja, Python
+packaging, and the Void development packages for GLib, GTK 3, Pixman and
+libslirp. Use the QEMU release archive with its bundled source subprojects.
 
 Code - OSS uses Node.js 24.22.3 and pnpm 12.16.0. Provide them on the build
 shell's PATH, or place the toolchain under `build/port-local/work/vscode-node`

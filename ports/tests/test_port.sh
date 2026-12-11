@@ -192,5 +192,26 @@ PY
 run       t24-boot-sweeps-expired  python3 "$work/run-as-root.py" _boot
 run_grep t25-ignited-empty '"ignited": \[\]' cat "$PORT_STATE_DIR/ignited.json"
 
+# Manual packages expose a command without starting a runit service.
+mkdir -p "$PORT_STORE/qemu-10.2.3/bin"
+cp "$PORT_STORE/joe-4.8/bin/joe" "$PORT_STORE/qemu-10.2.3/bin/qemu-system-x86_64"
+ln -s qemu-system-x86_64 "$PORT_STORE/qemu-10.2.3/bin/qemu"
+python3 - "$PORT_STATE_DIR/catalog.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+catalog = Path(sys.argv[1])
+data = json.loads(catalog.read_text())
+data["softwares"].append({"name": "qemu-10.2.3", "alias": "qemu", "manual": True})
+catalog.write_text(json.dumps(data))
+PY
+run t26-ignite-manual python3 "$work/run-as-root.py" ignite on 1 qemu
+run t27-manual-link test -x "$PORT_BIN/qemu"
+run t28-manual-service-absent test ! -e "$PORT_SERVICES/service.qemu"
+run t29-manual-service-disabled test ! -L "$PORT_DEFAULT/service.qemu"
+run t30-extinguish-manual python3 "$work/run-as-root.py" ignite off qemu
+run t31-manual-link-removed test ! -L "$PORT_BIN/qemu"
+
 printf '\n[test] %d passed, %d failed\n' "$pass" "$fail"
 exit "$fail"

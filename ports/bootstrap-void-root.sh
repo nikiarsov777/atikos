@@ -43,7 +43,7 @@ docker run --rm --privileged \
         cp -n /var/db/xbps/keys/*.plist /rootfs/var/db/xbps/keys/ 2>/dev/null || true
         xbps-install -Sy -R "$VOID_REPO" -r /rootfs \
             base-minimal \
-            base-devel git python3 nodejs xz lzip \
+            base-devel bash git python3 nodejs xz lzip \
             cmake ninja meson pkgconf autoconf automake libtool \
             glib-devel gtk+3-devel gtk4-devel libxkbfile-devel libsecret-devel \
             libxml2-devel mit-krb5-devel ncurses-devel openssl-devel zlib-devel \
@@ -58,7 +58,9 @@ docker run --rm --privileged \
             vulkan-loader libdisplay-info-devel libjxl-devel libwebp-devel \
             tiff-devel libheif-devel librsvg-devel libnsbmp-devel \
             libnsgif-devel inih-devel libxkbcommon-devel desktop-file-utils \
-            hicolor-icon-theme ca-certificates
+            hicolor-icon-theme ca-certificates \
+            libcap-devel libseccomp-devel libapparmor-devel libselinux-devel libsepol-devel \
+            libslirp-devel pixman-devel python3-packaging
     '
 
 # Make the root user-owned so build-local can bind-mount it read-only and

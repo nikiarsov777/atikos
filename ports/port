@@ -102,7 +102,7 @@ def expired(record):
 
 def extinguish(record, boot=False):
     link, service, enabled = paths(record)
-    if owns_service(service, record):
+    if not record.get("manual", False) and owns_service(service, record):
         if not boot and owns_link(ACTIVE / service.name, service):
             subprocess.run(
                 ["sv", "-w", SV_STOP_TIMEOUT, "force-stop", str(ACTIVE / service.name)],
@@ -138,20 +138,24 @@ def ignite(record, records):
         previous["ignit-off"] = record["ignit-off"]
         save(records)
         return
-    for path in (link, service, enabled, ACTIVE / service.name):
+    supervised = not record.get("manual", False)
+    entries = (link, service, enabled, ACTIVE / service.name) if supervised else (link,)
+    for path in entries:
         if os.path.lexists(path):
             raise ValueError(f"Existing system entry: {path}")
     record["stopping"] = True
     records.append(record)
     save(records)
     try:
-        with tempfile.TemporaryDirectory(prefix=".port-", dir=SERVICES) as staging:
-            staged = Path(staging)
-            (staged / "run").write_text(run_script(record))
-            (staged / "run").chmod(0o755)
-            staged.rename(service)
+        if supervised:
+            with tempfile.TemporaryDirectory(prefix=".port-", dir=SERVICES) as staging:
+                staged = Path(staging)
+                (staged / "run").write_text(run_script(record))
+                (staged / "run").chmod(0o755)
+                staged.rename(service)
         link.symlink_to(target)
-        enabled.symlink_to(service)
+        if supervised:
+            enabled.symlink_to(service)
         record.pop("stopping")
         save(records)
     except (OSError, ValueError, subprocess.CalledProcessError):
@@ -163,7 +167,7 @@ def ignite(record, records):
 
 def launch(alias):
     record = next((item for item in read(STATE, "ignited") if item["alias"] == alias), None)
-    if not record or expired(record) or record.get("stopping"):
+    if not record or record.get("manual", False) or expired(record) or record.get("stopping"):
         return
     user = pwd.getpwuid(record["uid"])
     if user.pw_uid == 0:
@@ -298,7 +302,8 @@ def cmd_info(alias):
             "%Y-%m-%d %H:%M:%S", time.localtime(off))
         print(f"ignited:      yes")
         print(f"ignit-off:    {when}")
-        print(f"service:      {SERVICES}/service.{entry['alias']}")
+        if not ignited.get("manual", False):
+            print(f"service:      {SERVICES}/service.{entry['alias']}")
         try:
             user = pwd.getpwuid(ignited.get("uid", 0)).pw_name
         except KeyError:

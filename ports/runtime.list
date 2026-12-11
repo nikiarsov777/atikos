@@ -83,3 +83,11 @@ startup-notification
 # Code - OSS
 libsecret
 xdg-utils
+
+# LXC and QEMU
+libapparmor
+libcap
+libselinux
+libslirp
+pixman
+wget
