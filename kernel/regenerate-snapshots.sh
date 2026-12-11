@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 # regenerate-snapshots.sh — builds each profile, copies resolved .config
-# into kernel/config/snapshots/<KVER>-<RTVER>/bgos-<profile>.config
+# into kernel/config/snapshots/<KVER>-<RTVER>/atikos-<profile>.config
 #
 # Env: KVER, RTVER (same defaults as build.sh)
 
@@ -9,8 +9,8 @@ set -eu
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$REPO_ROOT/kernel/version.sh"
-KVER="${KVER:-$BGOS_KERNEL_VERSION}"
-RTVER="${RTVER:-$BGOS_RT_VERSION}"
+KVER="${KVER:-$ATIKOS_KERNEL_VERSION}"
+RTVER="${RTVER:-$ATIKOS_RT_VERSION}"
 
 PROFILES_DIR="$REPO_ROOT/kernel/config/fragments/profiles"
 SNAP_DIR="$REPO_ROOT/kernel/config/snapshots/${KVER}-${RTVER}"
@@ -29,8 +29,8 @@ for pf in "$PROFILES_DIR"/*.config; do
     echo "[snapshot] regenerating profile: $p"
     WORKDIR="$SNAPSHOT_WORKDIR" KERNEL_DOWNLOAD_DIR="${KERNEL_DOWNLOAD_DIR:-$BUILD_CACHE}" \
         CONFIG_ONLY=1 "$REPO_ROOT/kernel/build.sh" -p "$p" -k "$KVER" -r "$RTVER" >/dev/null
-    cp "$BUILD_KDIR/.config" "$SNAP_DIR/bgos-$p.config"
-    echo "[snapshot] wrote $SNAP_DIR/bgos-$p.config"
+    cp "$BUILD_KDIR/.config" "$SNAP_DIR/atikos-$p.config"
+    echo "[snapshot] wrote $SNAP_DIR/atikos-$p.config"
 done
 
 echo "[snapshot] done"

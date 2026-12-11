@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# mklive/build-iso.sh — BGOS Live ISO builder (orchestrator).
+# mklive/build-iso.sh — atikOS Live ISO builder (orchestrator).
 #
 # Pipeline:
 #   1. Ensure rootfs (INCLUDE_DESKTOP=1) е готов
@@ -22,7 +22,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$REPO_ROOT/build"
 ROOTFS="$BUILD/rootfs"
 ISO_TREE="$BUILD/iso-tree"
-ISO_OUT="$BUILD/bgos-live.iso"
+ISO_OUT="$BUILD/atikos-live.iso"
 SQUASHFS="$BUILD/rootfs.squashfs"
 INITRAMFS="$BUILD/initramfs.img"
 . "$REPO_ROOT/rootfs/boot-layout.sh"
@@ -104,7 +104,7 @@ check_rootfs_boot_layout "$ROOTFS" || die "run ./build.sh to recreate the invali
 
 # --- 2. Kernel ---
 . "$REPO_ROOT/kernel/version.sh"
-KIMG="$ROOTFS/boot/vmlinuz-$BGOS_KERNEL_RELEASE"
+KIMG="$ROOTFS/boot/vmlinuz-$ATIKOS_KERNEL_RELEASE"
 [ -s "$KIMG" ] || die "missing $KIMG; run ./build.sh to build and install this kernel"
 
 # --- 3. Live overlay ---
@@ -118,29 +118,29 @@ fi
 # existing cached rootfs (bootstrap/rebrand is not rerun by every ISO build).
 log "syncing Sway and login defaults into rootfs"
 $SUDO install -Dm644 "$REPO_ROOT/defaults/sway/config" \
-    "$ROOTFS/home/bgos/.config/sway/config"
+    "$ROOTFS/home/atikos/.config/sway/config"
 $SUDO install -Dm644 "$REPO_ROOT/defaults/sway/config" \
     "$ROOTFS/etc/skel/.config/sway/config"
 $SUDO install -Dm644 "$REPO_ROOT/defaults/waybar/config.jsonc" \
-    "$ROOTFS/home/bgos/.config/waybar/config.jsonc"
+    "$ROOTFS/home/atikos/.config/waybar/config.jsonc"
 $SUDO install -Dm644 "$REPO_ROOT/defaults/waybar/config.jsonc" \
     "$ROOTFS/etc/skel/.config/waybar/config.jsonc"
 $SUDO install -Dm644 "$REPO_ROOT/defaults/skel/.bash_profile" \
-    "$ROOTFS/home/bgos/.bash_profile"
+    "$ROOTFS/home/atikos/.bash_profile"
 $SUDO install -Dm644 "$REPO_ROOT/defaults/skel/.bash_profile" \
     "$ROOTFS/etc/skel/.bash_profile"
-$SUDO install -Dm755 "$REPO_ROOT/installer/bgos-install/bgos-install" \
-    "$ROOTFS/usr/local/sbin/bgos-install"
-$SUDO install -Dm755 "$REPO_ROOT/installer/bgos-install/bgos-install-gui" \
-    "$ROOTFS/usr/local/bin/bgos-install-gui"
+$SUDO install -Dm755 "$REPO_ROOT/installer/atikos-install/atikos-install" \
+    "$ROOTFS/usr/local/sbin/atikos-install"
+$SUDO install -Dm755 "$REPO_ROOT/installer/atikos-install/atikos-install-gui" \
+    "$ROOTFS/usr/local/bin/atikos-install-gui"
 $SUDO chown 1000:1000 \
-    "$ROOTFS/home/bgos/.config/sway/config" \
-    "$ROOTFS/home/bgos/.bash_profile"
+    "$ROOTFS/home/atikos/.config/sway/config" \
+    "$ROOTFS/home/atikos/.bash_profile"
 
 # --- 4. Squashfs ---
 log "building squashfs → $SQUASHFS"
 
-# The Live image uses the bgos account. Discard any inherited root verifier
+# The Live image uses the atikos account. Discard any inherited root verifier
 # before packaging, including when rebuilding from an existing rootfs.
 # Edit /etc/shadow directly instead of usermod -R: on the freshly built
 # rootfs, shadow-utils' chroot mode can trip over missing login.defs or
@@ -168,7 +168,7 @@ mkdir -p "$ISO_TREE/boot" "$ISO_TREE/live"
 
 cp "$KIMG" "$ISO_TREE/boot/vmlinuz"
 INCLUDE_CRYPTSETUP=1 "$REPO_ROOT/mklive/initramfs/build.sh" \
-    "$ROOTFS" "$ISO_TREE/boot/install-initramfs" "$BGOS_KERNEL_RELEASE"
+    "$ROOTFS" "$ISO_TREE/boot/install-initramfs" "$ATIKOS_KERNEL_RELEASE"
 printf '%s\n' LUKS2 > "$ISO_TREE/live/luks2"
 
 # Squashfs
@@ -208,7 +208,7 @@ trap 'rm -f -- "$MANIFEST"' EXIT
         boot/limine/limine-bios.sys EFI/BOOT/BOOTX64.EFI
 ) > "$MANIFEST"
 "$REPO_ROOT/mklive/initramfs/build.sh" \
-    "$ROOTFS" "$INITRAMFS" "$BGOS_KERNEL_RELEASE" "$MANIFEST"
+    "$ROOTFS" "$INITRAMFS" "$ATIKOS_KERNEL_RELEASE" "$MANIFEST"
 cp "$INITRAMFS" "$ISO_TREE/boot/initramfs"
 
 # --- 8. xorriso: hybrid BIOS + UEFI ISO ---
@@ -216,15 +216,15 @@ log "generating ISO → $ISO_OUT"
 
 rm -f "$ISO_OUT"
 
-# BGOS_LEGACY_ONLY=1 — пропуска -isohybrid-gpt-basdat.
+# ATIKOS_LEGACY_ONLY=1 — пропуска -isohybrid-gpt-basdat.
 # Някои стари BIOS/CSM firmware виждат GPT и отказват Legacy boot от устройството.
 # При Legacy-only таргет изхвърляме GPT, оставяме само MBR + Limine BIOS MBR код.
 # UEFI boot от такъв ISO може да фейлне на строги firmware; за hybrid остави празно.
-: "${BGOS_LEGACY_ONLY:=0}"
+: "${ATIKOS_LEGACY_ONLY:=0}"
 
 GPT_FLAG="-isohybrid-gpt-basdat"
-if [ "$BGOS_LEGACY_ONLY" = "1" ]; then
-    log "BGOS_LEGACY_ONLY=1 — build без GPT (Legacy BIOS first)"
+if [ "$ATIKOS_LEGACY_ONLY" = "1" ]; then
+    log "ATIKOS_LEGACY_ONLY=1 — build без GPT (Legacy BIOS first)"
     GPT_FLAG=""
 fi
 
@@ -233,7 +233,7 @@ xorriso -as mkisofs \
     -iso-level 3 \
     -rock \
     -joliet \
-    -volid BGOS_LIVE \
+    -volid ATIKOS_LIVE \
     -o "$ISO_OUT" \
     -b boot/limine/limine-bios-cd.bin \
         -no-emul-boot \

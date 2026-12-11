@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: MIT
-# BGOS port — ignite/extinguish package manager.
+# atikOS port — ignite/extinguish package manager.
 import argparse
 import contextlib
 import fcntl
@@ -419,7 +419,7 @@ def main():
         if len(matches) != 1:
             raise ValueError(f"Expected one package for {name}; use its full versioned name")
         try:
-            default_uid = pwd.getpwnam("bgos").pw_uid
+            default_uid = pwd.getpwnam("atikos").pw_uid
         except KeyError:
             default_uid = None
         sudo_uid = os.environ.get("SUDO_UID")
@@ -428,7 +428,7 @@ def main():
         elif default_uid is not None:
             uid = default_uid
         else:
-            raise ValueError("Run via sudo: SUDO_UID is unset and the bgos user is missing")
+            raise ValueError("Run via sudo: SUDO_UID is unset and the atikos user is missing")
         session = {key: os.environ[key] for key in (
             "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XAUTHORITY"
         ) if key in os.environ}

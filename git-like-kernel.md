@@ -19,7 +19,7 @@ design pass:
 ## Rollout
 
 - Phase A (v0.1 / M6): btrfs layout + manifest, без rollback UI
-- Phase B (v1.0 / M10): пълен `bgos-generation` CLI + rollback + watchdog
+- Phase B (v1.0 / M10): пълен `atikos-generation` CLI + rollback + watchdog
 - Phase C (v2, TBD): transactional/declarative — само ако pilot feedback търси
 
 Виж `docs/GENERATIONS.md` §§ 1–12 за пълния contract.

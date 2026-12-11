@@ -34,8 +34,8 @@ fi
     exit 1
 }
 ROOTFS="$(cd "${1:?rootfs required}" && pwd)"
-KVER="${2:-$BGOS_KERNEL_VERSION}"
-RTVER="${3:-$BGOS_RT_VERSION}"
+KVER="${2:-$ATIKOS_KERNEL_VERSION}"
+RTVER="${3:-$ATIKOS_RT_VERSION}"
 KSRC="${WORKDIR:-$REPO_ROOT/build}/linux-$KVER"
 RELEASE="$KVER-$RTVER"
 [ "$(make -s -C "$KSRC" kernelrelease)" = "$RELEASE" ] || {

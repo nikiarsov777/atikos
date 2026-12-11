@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# rootfs/bootstrap.sh — build a BGOS rootfs from Void repo using XBPS.
+# rootfs/bootstrap.sh — build a atikOS rootfs from Void repo using XBPS.
 #
 # XBPS не е package в Debian, затова използваме официален Void контейнер
 # като host tool. Инсталираните пакети отиват в bind-mounted rootfs dir,
@@ -139,7 +139,7 @@ log "  runtime:   $(echo "$RUNTIME_PKGS" | wc -w)"
 log "  desktop:   $(echo "$DESKTOP_PKGS" | wc -w)"
 log "  dev:       $(echo "$DEV_PKGS" | wc -w)"
 
-# nwg-drawer is not in the official Void repositories yet. Build its BGOS
+# nwg-drawer is not in the official Void repositories yet. Build its atikOS
 # XBPS template into a persistent local repository. Its package archive and
 # the xbps-src/Go caches survive rootfs rebuilds.
 LOCAL_REPO="$REPO_ROOT/build/nwg-drawer-repo"
@@ -147,7 +147,7 @@ mkdir -p "$REPO_ROOT/build" "$LOCAL_REPO"
 trap 'exit 1' HUP INT TERM
 
 if [ -n "${INCLUDE_DESKTOP:-}" ]; then
-    log "building BGOS-local nwg-drawer package"
+    log "building atikOS-local nwg-drawer package"
     VOID_IMAGE="$VOID_IMAGE" VOID_REPO="$VOID_REPO" \
         sh "$REPO_ROOT/packages/build-nwg-drawer-repo.sh" "$LOCAL_REPO"
 fi
@@ -160,7 +160,7 @@ log "phase 1: XBPS bootstrap into $OUT"
 
 docker run --rm --privileged \
     -v "$OUT:/rootfs" \
-    -v "$LOCAL_REPO:/bgos-nwg-drawer-repo:ro" \
+    -v "$LOCAL_REPO:/atikos-nwg-drawer-repo:ro" \
     -e XBPS_ARCH=x86_64 \
     -e VOID_REPO="$VOID_REPO" \
     -e INCLUDE_DESKTOP="${INCLUDE_DESKTOP:-}" \
@@ -183,11 +183,11 @@ docker run --rm --privileged \
             /rootfs/var/db/xbps/keys/ \
             2>/dev/null || true
 
-        echo '[bootstrap/container] installing BGOS package set'
+        echo '[bootstrap/container] installing atikOS package set'
 
         set -- -Sy -R \"\$VOID_REPO\"
         if [ -n \"\$INCLUDE_DESKTOP\" ]; then
-            set -- \"\$@\" -R /bgos-nwg-drawer-repo
+            set -- \"\$@\" -R /atikos-nwg-drawer-repo
         fi
 
         xbps-install \"\$@\" \
@@ -198,13 +198,13 @@ docker run --rm --privileged \
             $DEV_PKGS
 
         if [ \"\$PORT_MAKO\" = 1 ] && xbps-query -r /rootfs mako >/dev/null 2>&1; then
-            echo '[bootstrap/container] switching mako to the BGOS port'
+            echo '[bootstrap/container] switching mako to the atikOS port'
             xbps-remove -r /rootfs -y mako
         fi
 
         for package in \$PORT_DEV_PKGS; do
             if xbps-query -r /rootfs \"\$package\" >/dev/null 2>&1; then
-                echo \"[bootstrap/container] switching \$package to the BGOS port\"
+                echo \"[bootstrap/container] switching \$package to the atikOS port\"
                 xbps-remove -r /rootfs -y \"\$package\"
             fi
         done
@@ -255,10 +255,10 @@ docker run --rm --privileged \
     '
 
 # ---------------------------------------------------------------------------
-# Phase 3: BGOS rebrand
+# Phase 3: atikOS rebrand
 # ---------------------------------------------------------------------------
 
-log "phase 3: BGOS rebrand"
+log "phase 3: atikOS rebrand"
 
 if [ "$(id -u)" -eq 0 ]; then
     "$REPO_ROOT/rootfs/rebrand.sh" "$OUT"
@@ -272,7 +272,7 @@ fi
 
 log "phase 4: build metadata"
 
-mkdir -p "$OUT/usr/share/bgos"
+mkdir -p "$OUT/usr/share/atikos"
 
 {
     printf 'VOID_IMAGE=%s\n' "$VOID_IMAGE"
@@ -280,6 +280,6 @@ mkdir -p "$OUT/usr/share/bgos"
     printf 'INCLUDE_DESKTOP=%s\n' "${INCLUDE_DESKTOP:-0}"
     printf 'INCLUDE_DEV=%s\n' "${INCLUDE_DEV:-0}"
     printf 'BUILD_TIME=%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-} > "$OUT/usr/share/bgos/rootfs-build"
+} > "$OUT/usr/share/atikos/rootfs-build"
 
 log "rootfs bootstrap complete: $OUT"

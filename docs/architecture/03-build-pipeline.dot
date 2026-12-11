@@ -38,10 +38,10 @@ digraph BuildPipeline {
         label="Rootfs + ISO";
         style="rounded,filled"; fillcolor="#F0E0E0";
         bootstraprootfs [shape=box, label="rootfs/bootstrap.sh\n(Docker + xbps)", style="filled", fillcolor="#D08770"];
-        rebrand [shape=box, label="rootfs/rebrand.sh\nBGOS identity + port install", style="filled", fillcolor="#D08770"];
+        rebrand [shape=box, label="rootfs/rebrand.sh\natikOS identity + port install", style="filled", fillcolor="#D08770"];
         rootfs [shape=folder, label="build/rootfs/", style="filled", fillcolor="#D08770"];
         mkimage [shape=box, label="rootfs/mkimage.sh\nmklive → squashfs", style="filled", fillcolor="#BF616A"];
-        iso [shape=component, label="build/bgos-live.iso", style="filled", fillcolor="#BF616A"];
+        iso [shape=component, label="build/atikos-live.iso", style="filled", fillcolor="#BF616A"];
     }
 
     fragments -> kbuild;

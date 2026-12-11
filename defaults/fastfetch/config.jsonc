@@ -4,7 +4,8 @@
         "type": "file",
         "source": "~/.config/fastfetch/logo.txt",
         "color": {
-            "1": "bright_cyan"
+            "1": "bright_green",
+            "2": "white"
         }
     },
     "display": {
@@ -15,8 +16,8 @@
         "separator",
         {
             "type": "custom",
-            "key": "BGOS",
-            "format": "BullGharOS Linux"
+            "key": "atikOS",
+            "format": "atikOS RTOS Linux"
         },
         {
             "type": "os",

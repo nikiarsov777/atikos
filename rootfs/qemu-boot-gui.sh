@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# qemu-boot-gui.sh — boot BGOS rootfs.img in QEMU with virtio-gpu.
+# qemu-boot-gui.sh — boot atikOS rootfs.img in QEMU with virtio-gpu.
 #
 # GUI development boot:
 #   - KVM
@@ -21,7 +21,7 @@ set -eu
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$REPO_ROOT/kernel/version.sh"
-KVER="${KVER:-$BGOS_KERNEL_VERSION}"
+KVER="${KVER:-$ATIKOS_KERNEL_VERSION}"
 
 KIMG="$REPO_ROOT/build/linux-${KVER}/arch/x86/boot/bzImage"
 IMG="$REPO_ROOT/build/rootfs.img"
@@ -64,7 +64,7 @@ exec qemu-system-x86_64 \
     -device virtio-keyboard-pci \
     -device virtio-tablet-pci \
     \
-    -serial file:/tmp/bgos-qemu-serial.log \
+    -serial file:/tmp/atikos-qemu-serial.log \
     \
     -append "root=/dev/vda rw rootwait preempt=full console=tty0 console=ttyS0"
 

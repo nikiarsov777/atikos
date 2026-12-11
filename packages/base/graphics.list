@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# BGOS graphics.list — Wayland desktop stack.
+# atikOS graphics.list — Wayland desktop stack.
 # Инсталира се само при desktop profile.
 
 # --- Wayland core ---
@@ -26,13 +26,13 @@ swaylock               # screen lock
 Waybar                 # status bar (Void package name е CamelCase)
 foot                   # Wayland-native terminal
 nnn                    # terminal file manager
-zenity                 # BGOS graphical installer dialogs
-python3                # BGOS graphical installer launcher
+zenity                 # atikOS graphical installer dialogs
+python3                # atikOS graphical installer launcher
 gnome-disk-utility     # graphical partition editor
 udisks2                # storage service for the partition editor
 ntfs-3g                # NTFS inspection and resizing tools
 fuzzel                 # launcher
-nwg-drawer             # application grid (BGOS-local XBPS package)
+nwg-drawer             # application grid (atikOS-local XBPS package)
 mako                   # notifications
 vimb                   # keyboard-driven browser
 

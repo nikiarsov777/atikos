@@ -1,4 +1,4 @@
-# BGOS default Sway config
+# atikOS default Sway config
 # SPDX-License-Identifier: MIT
 
 ### Modifier
@@ -19,7 +19,7 @@ set $lock swaylock -f -c 000000
 font pango:DejaVu Sans Mono 10
 
 ### Output (override per-host)
-output * bg /usr/share/backgrounds/bgos/fastfetch-wallpaper.png fill #151b22
+output * bg /usr/share/backgrounds/atikos/fastfetch-wallpaper.png fill #151b22
 
 ### Input
 seat * xcursor_theme Adwaita 24
@@ -42,10 +42,10 @@ bindsym --to-code $mod+Return exec $term
 bindsym --to-code $mod+d exec $menu
 bindsym --to-code $mod+Shift+b exec $browser
 bindsym --to-code $mod+Shift+f exec $term nnn
-bindsym --to-code $mod+Shift+i exec /usr/local/bin/bgos-install-gui
+bindsym --to-code $mod+Shift+i exec /usr/local/bin/atikos-install-gui
 bindsym --to-code $mod+Shift+q kill
 bindsym --to-code $mod+Shift+c reload
-bindsym --to-code $mod+Shift+e exec swaynag -t warning -m 'Exit BGOS session?' -B 'Yes' 'swaymsg exit'
+bindsym --to-code $mod+Shift+e exec swaynag -t warning -m 'Exit atikOS session?' -B 'Yes' 'swaymsg exit'
 bindsym --to-code $mod+Escape exec $lock
 
 # Alt fallback bindings. Ctrl+Shift switches keyboard layout so Alt+Shift
@@ -54,10 +54,10 @@ bindsym --to-code $alt+Return exec $term
 bindsym --to-code $alt+d exec $menu
 bindsym --to-code $alt+Shift+b exec $browser
 bindsym --to-code $alt+Shift+f exec $term nnn
-bindsym --to-code $alt+Shift+i exec /usr/local/bin/bgos-install-gui
+bindsym --to-code $alt+Shift+i exec /usr/local/bin/atikos-install-gui
 bindsym --to-code $alt+Shift+q kill
 bindsym --to-code $alt+Shift+c reload
-bindsym --to-code $alt+Shift+e exec swaynag -t warning -m 'Exit BGOS session?' -B 'Yes' 'swaymsg exit'
+bindsym --to-code $alt+Shift+e exec swaynag -t warning -m 'Exit atikOS session?' -B 'Yes' 'swaymsg exit'
 bindsym --to-code $alt+Escape exec $lock
 
 # Focus

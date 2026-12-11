@@ -1,4 +1,4 @@
-# BGOS default .bash_profile
+# atikOS default .bash_profile
 # SPDX-License-Identifier: MIT
 #
 # Keep the login shell for non-graphical TTYs and foot terminals.
@@ -33,11 +33,11 @@ if [ "$(tty 2>/dev/null)" = "/dev/tty1" ] &&
     # dump the tail of the log to this TTY so the failure is visible
     # without having to switch VTs. Drop to an interactive shell afterwards.
     if [ "$sway_rc" -ne 0 ]; then
-        printf '\n\033[1;31m[bgos] sway exited with status %s\033[0m\n' "$sway_rc"
-        printf '[bgos] last 40 lines of ~/.sway.log:\n\n'
+        printf '\n\033[1;31m[atikos] sway exited with status %s\033[0m\n' "$sway_rc"
+        printf '[atikos] last 40 lines of ~/.sway.log:\n\n'
         tail -n 40 "$HOME/.sway.log" 2>/dev/null || echo '(log unavailable)'
-        printf '\n[bgos] dropping to shell. Full log: ~/.sway.log\n'
-        printf '[bgos] retry sway: sway -d 2>&1 | tee ~/.sway.log\n\n'
+        printf '\n[atikos] dropping to shell. Full log: ~/.sway.log\n'
+        printf '[atikos] retry sway: sway -d 2>&1 | tee ~/.sway.log\n\n'
     fi
     [ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
 else

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# burn-iso.sh — flash BGOS live ISO to a USB stick.
+# burn-iso.sh — flash atikOS live ISO to a USB stick.
 #
 # Wipes any residual MBR/GPT signatures (primary + backup) before dd, за да
 # не остава стара ESP/GRUB от предишен install, която UEFI firmware може да
@@ -8,7 +8,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-ISO="$REPO_ROOT/build/bgos-live.iso"
+ISO="$REPO_ROOT/build/atikos-live.iso"
 TARGET="${1:-}"
 
 if [[ -z "$TARGET" ]]; then

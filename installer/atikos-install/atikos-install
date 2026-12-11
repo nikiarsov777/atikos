@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# bgos-install — offline BGOS installer (POSIX sh + whiptail)
+# atikos-install — offline atikOS installer (POSIX sh + whiptail)
 
 set -eu
 
@@ -71,7 +71,7 @@ dialog() (
 )
 
 log() {
-    printf '[bgos-install] %s\n' "$*" >> "$LOG" 2>/dev/null || true
+    printf '[atikos-install] %s\n' "$*" >> "$LOG" 2>/dev/null || true
 }
 
 die() {
@@ -80,14 +80,14 @@ die() {
     if dialog_available; then
         dialog --title "ГРЕШКА" --msgbox "$1\n\nЛог: $LOG" 12 76 || true
     else
-        printf '[bgos-install] ERROR: %s\n' "$1" >&2
+        printf '[atikos-install] ERROR: %s\n' "$1" >&2
     fi
     exit 1
 }
 
 info() {
     log "$1"
-    dialog --title "BGOS Installer $VERSION" --infobox "$1" 8 72 || true
+    dialog --title "atikOS Installer $VERSION" --infobox "$1" 8 72 || true
 }
 
 mount_install() {
@@ -123,7 +123,7 @@ on_exit() {
         if dialog_available; then
             dialog --title "Инсталацията прекъсна" --msgbox "$message" 12 76 || true
         else
-            printf '[bgos-install] ERROR: %s\n' "$message" >&2
+            printf '[atikos-install] ERROR: %s\n' "$message" >&2
         fi
     fi
     return "$status"
@@ -137,7 +137,7 @@ require_root() {
             die "Липсва необходимата команда: $command"
     done
     [ -r "$LIVE_SOURCE/live/rootfs.squashfs" ] ||
-        die "Не е намерен BGOS Live ISO в $LIVE_SOURCE. Стартирай инсталатора от BGOS Live."
+        die "Не е намерен atikOS Live ISO в $LIVE_SOURCE. Стартирай инсталатора от atikOS Live."
     [ -s "$LIVE_SOURCE/boot/vmlinuz" ] || die "В Live ISO липсва kernel: /boot/vmlinuz."
     [ -s "$LIVE_SOURCE/boot/install-initramfs" ] || die "В Live ISO липсва initramfs: /boot/install-initramfs."
     [ -s "$LIVE_SOURCE/boot/limine/limine-bios.sys" ] || die "В Live ISO липсва Limine BIOS stage 2."
@@ -158,8 +158,8 @@ ask_menu() {
 }
 
 step_welcome() {
-    dialog --title "BGOS Installer $VERSION" --msgbox \
-"Инсталаторът ще копира BGOS от това Live ISO върху избран диск.
+    dialog --title "atikOS Installer $VERSION" --msgbox \
+"Инсталаторът ще копира atikOS от това Live ISO върху избран диск.
 
 Можеш да изтриеш целия диск или да избереш съществуващи EFI и root дялове. При втория режим EFI дялът се запазва, избраният root дял се форматира, а останалите дялове не се променят.
 
@@ -202,7 +202,7 @@ step_timezone() {
 
 step_account() {
     HOSTNAME=$(dialog --title "Име на системата" --inputbox \
-        "Име на компютъра (hostname):" 10 64 "bgos" 3>&1 1>&2 2>&3) || exit 0
+        "Име на компютъра (hostname):" 10 64 "atikos" 3>&1 1>&2 2>&3) || exit 0
     case "$HOSTNAME" in
         ''|*[!a-zA-Z0-9-]*|-*|*-)
             die "Невалиден hostname. Използвай букви, цифри и тире; без тире в началото или края."
@@ -210,7 +210,7 @@ step_account() {
     esac
 
     USERNAME=$(dialog --title "Потребител" --inputbox \
-        "Потребителско име:" 10 64 "bgos" 3>&1 1>&2 2>&3) || exit 0
+        "Потребителско име:" 10 64 "atikos" 3>&1 1>&2 2>&3) || exit 0
     case "$USERNAME" in
         root) die "Името root е запазено за системния акаунт." ;;
         ''|[!a-z_]*|*[!a-zA-Z0-9_-]*)
@@ -275,7 +275,7 @@ step_existing_partitions() {
     [ -d /sys/firmware/efi ] ||
         die "Инсталация върху съществуващи дялове изисква стартиране на Live USB в UEFI режим."
     command -v efibootmgr >/dev/null 2>&1 ||
-        die "Липсва efibootmgr; не мога да добавя BGOS към UEFI boot менюто."
+        die "Липсва efibootmgr; не мога да добавя atikOS към UEFI boot менюто."
 
     live_device=$(findmnt -rn -o SOURCE --target "$LIVE_SOURCE" 2>/dev/null | sed 's/\[.*$//')
     [ -b "$live_device" ] || die "Не успях да установя Live ISO устройството."
@@ -303,7 +303,7 @@ step_existing_partitions() {
     [ "$#" -gt 0 ] || die "Не намерих EFI дял (FAT32, поне 100 MiB)."
 
     EFI_PARTITION=$(dialog --title "Избор на EFI дял" --menu \
-        "Избери съществуващ EFI System Partition (FAT32). Той няма да бъде форматиран; BGOS ще добави свои файлове." \
+        "Избери съществуващ EFI System Partition (FAT32). Той няма да бъде форматиран; atikOS ще добави свои файлове." \
         18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
     EFI_SIZE=$(blockdev --getsize64 "$EFI_PARTITION")
     EFI_PARTUUID=$(blkid -s PARTUUID -o value "$EFI_PARTITION")
@@ -330,10 +330,10 @@ step_existing_partitions() {
         [ -z "$mounts" ] || description="$description — монтиран: $mounts (ще бъде демонтиран)"
         set -- "$@" "$device" "$description — ще бъде форматиран като Btrfs"
     done
-    [ "$#" -gt 0 ] || die "На същия диск няма дял с размер поне 8 GiB за BGOS."
+    [ "$#" -gt 0 ] || die "На същия диск няма дял с размер поне 8 GiB за atikOS."
 
     ROOT_PARTITION=$(dialog --title "Избор на root дял" --menu \
-        "Избери дял за BGOS. Само той ще бъде форматиран; останалите дялове ще останат непокътнати." \
+        "Избери дял за atikOS. Само той ще бъде форматиран; останалите дялове ще останат непокътнати." \
         18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
     ROOT_SIZE=$(blockdev --getsize64 "$ROOT_PARTITION")
     ROOT_PARTUUID=$(blkid -s PARTUUID -o value "$ROOT_PARTITION")
@@ -387,10 +387,10 @@ step_encryption() {
         die "Паролите за отключване на диска не съвпадат."
     unset encryption_confirm
 
-    LUKS_NAME="bgos-root"
+    LUKS_NAME="atikos-root"
     if cryptsetup status "$LUKS_NAME" >/dev/null 2>&1; then
         LUKS_NAME=""
-        die "Вече има отворено криптирано устройство bgos-root."
+        die "Вече има отворено криптирано устройство atikos-root."
     fi
 }
 
@@ -448,13 +448,13 @@ install_keyboard() {
 
 install_user_and_host() {
     printf '%s\n' "$HOSTNAME" > "$TARGET/etc/hostname"
-    rm -f "$TARGET/etc/sudoers.d/10-bgos-live"
+    rm -f "$TARGET/etc/sudoers.d/10-atikos-live"
     mkdir -p "$TARGET/etc/sudoers.d"
-    printf '%s ALL=(ALL:ALL) ALL\n' "$USERNAME" > "$TARGET/etc/sudoers.d/10-bgos-user"
-    chmod 440 "$TARGET/etc/sudoers.d/10-bgos-user"
+    printf '%s ALL=(ALL:ALL) ALL\n' "$USERNAME" > "$TARGET/etc/sudoers.d/10-atikos-user"
+    chmod 440 "$TARGET/etc/sudoers.d/10-atikos-user"
 
-    if [ "$USERNAME" != bgos ]; then
-        run_logged chroot "$TARGET" usermod -l "$USERNAME" -d "/home/$USERNAME" -m bgos
+    if [ "$USERNAME" != atikos ]; then
+        run_logged chroot "$TARGET" usermod -l "$USERNAME" -d "/home/$USERNAME" -m atikos
     fi
 
     PW_HASH=$(printf '%s' "$PASSWORD" | openssl passwd -6 -stdin 2>>"$LOG") ||
@@ -514,14 +514,14 @@ install_user_and_host() {
         "$TARGET/etc/skel/.config/sway/config"
     do
         [ -f "$sway_config" ] || continue
-        sed -i '/bgos-install/d' "$sway_config"
+        sed -i '/atikos-install/d' "$sway_config"
     done
 
     # Persistent installations use a normal password prompt instead of Live
     # autologin. Nuke the service dir first in case the live shipped the
     # run script as a symlink or with surprising perms — that way we are
     # guaranteed to start from a clean slate and never fall back to a
-    # lingering `--autologin bgos` from rootfs/rebrand.sh.
+    # lingering `--autologin atikos` from rootfs/rebrand.sh.
     rm -rf "$TARGET/etc/sv/agetty-tty1"
     mkdir -p "$TARGET/etc/sv/agetty-tty1"
     cat > "$TARGET/etc/sv/agetty-tty1/run" <<'EOF'
@@ -597,13 +597,13 @@ EOF
         run_logged umount "$efi_check"
         rmdir "$efi_check"
         [ $((available_kb * 1024)) -ge "$required_bytes" ] ||
-            die "В EFI дяла няма достатъчно свободно място за BGOS kernel и initramfs."
+            die "В EFI дяла няма достатъчно свободно място за atikOS kernel и initramfs."
     fi
 
     INSTALL_STAGE="форматиране на EFI и Btrfs дяловете"
     if [ "$INSTALL_MODE" = whole-disk ]; then
         info "Форматирам EFI и Btrfs дяловете…"
-        run_logged mkfs.vfat -F 32 -n BGOS_EFI "$p2"
+        run_logged mkfs.vfat -F 32 -n ATIKOS_EFI "$p2"
     else
         info "Запазвам EFI дяла и форматирам избрания root дял…"
     fi
@@ -626,7 +626,7 @@ EOF
         unset LUKS_PASSWORD
         p3="/dev/mapper/$LUKS_NAME"
     fi
-    run_logged mkfs.btrfs -f -L BGOS_ROOT "$p3"
+    run_logged mkfs.btrfs -f -L ATIKOS_ROOT "$p3"
     ROOT_UUID=$(blkid -s UUID -o value "$p3")
     ESP_UUID=$(blkid -s UUID -o value "$p2")
     [ -n "$ROOT_UUID" ] && [ -n "$ESP_UUID" ] || die "Не успях да прочета UUID на новите дялове."
@@ -639,22 +639,22 @@ EOF
     run_logged btrfs subvolume create "$TOP/@home"
     run_logged btrfs subvolume create "$TOP/@var-log"
     run_logged btrfs subvolume create "$TOP/@var-cache"
-    run_logged btrfs subvolume create "$TOP/@bgos"
+    run_logged btrfs subvolume create "$TOP/@atikos"
 
     mount_install "$TARGET" -o subvol=@ "$p3"
     mount_install "$SOURCE_ROOT" -o loop,ro "$LIVE_SOURCE/live/rootfs.squashfs"
     INSTALL_STAGE="копиране на системата от Live ISO"
-    info "Копирам BGOS от Live ISO…"
+    info "Копирам atikOS от Live ISO…"
     run_logged cp -a "$SOURCE_ROOT/." "$TARGET/"
 
-    mkdir -p "$TARGET/home" "$TARGET/var/log" "$TARGET/var/cache" "$TARGET/bgos" "$TARGET/boot"
+    mkdir -p "$TARGET/home" "$TARGET/var/log" "$TARGET/var/cache" "$TARGET/atikos" "$TARGET/boot"
     mount_install "$TARGET/home" -o subvol=@home "$p3"
     run_logged cp -a "$SOURCE_ROOT/home/." "$TARGET/home/"
     mount_install "$TARGET/var/log" -o subvol=@var-log "$p3"
     run_logged cp -a "$SOURCE_ROOT/var/log/." "$TARGET/var/log/"
     mount_install "$TARGET/var/cache" -o subvol=@var-cache "$p3"
     run_logged cp -a "$SOURCE_ROOT/var/cache/." "$TARGET/var/cache/"
-    mount_install "$TARGET/bgos" -o subvol=@bgos "$p3"
+    mount_install "$TARGET/atikos" -o subvol=@atikos "$p3"
 
     for fs in dev proc sys; do
         mkdir -p "$TARGET/$fs"
@@ -668,7 +668,7 @@ UUID=$ROOT_UUID / btrfs subvol=@,compress=zstd,noatime 0 1
 UUID=$ROOT_UUID /home btrfs subvol=@home,compress=zstd,noatime 0 2
 UUID=$ROOT_UUID /var/log btrfs subvol=@var-log,compress=zstd,noatime 0 2
 UUID=$ROOT_UUID /var/cache btrfs subvol=@var-cache,compress=zstd,noatime 0 2
-UUID=$ROOT_UUID /bgos btrfs subvol=@bgos,compress=zstd,noatime 0 2
+UUID=$ROOT_UUID /atikos btrfs subvol=@atikos,compress=zstd,noatime 0 2
 UUID=$ESP_UUID /boot vfat umask=0077,shortname=winnt 0 2
 EOF
 
@@ -694,34 +694,34 @@ EOF
         manifest_initramfs_path="/boot/initramfs"
         config_path="$TARGET/boot/limine/limine.conf"
     else
-        mkdir -p "$TARGET/boot/EFI/BGOS"
-        run_logged cp "$LIVE_SOURCE/boot/vmlinuz" "$TARGET/boot/EFI/BGOS/vmlinuz"
-        run_logged cp "$LIVE_SOURCE/boot/install-initramfs" "$TARGET/boot/EFI/BGOS/initramfs"
-        cp "$LIVE_SOURCE/EFI/BOOT/BOOTX64.EFI" "$TARGET/boot/EFI/BGOS/BOOTX64.EFI"
-        kernel_path="boot():/EFI/BGOS/vmlinuz"
-        initramfs_path="boot():/EFI/BGOS/initramfs"
-        manifest_kernel_path="/boot/EFI/BGOS/vmlinuz"
-        manifest_initramfs_path="/boot/EFI/BGOS/initramfs"
-        config_path="$TARGET/boot/EFI/BGOS/limine.conf"
+        mkdir -p "$TARGET/boot/EFI/atikOS"
+        run_logged cp "$LIVE_SOURCE/boot/vmlinuz" "$TARGET/boot/EFI/atikOS/vmlinuz"
+        run_logged cp "$LIVE_SOURCE/boot/install-initramfs" "$TARGET/boot/EFI/atikOS/initramfs"
+        cp "$LIVE_SOURCE/EFI/BOOT/BOOTX64.EFI" "$TARGET/boot/EFI/atikOS/BOOTX64.EFI"
+        kernel_path="boot():/EFI/atikOS/vmlinuz"
+        initramfs_path="boot():/EFI/atikOS/initramfs"
+        manifest_kernel_path="/boot/EFI/atikOS/vmlinuz"
+        manifest_initramfs_path="/boot/EFI/atikOS/initramfs"
+        config_path="$TARGET/boot/EFI/atikOS/limine.conf"
     fi
 
     # Keep normal and verbose boot entries for diagnostics.
     base_cmdline="root=UUID=$ROOT_UUID rootfstype=btrfs rootflags=subvol=@ rw preempt=full"
-    [ -z "$LUKS_UUID" ] || base_cmdline="$base_cmdline bgos.luks=$LUKS_UUID"
+    [ -z "$LUKS_UUID" ] || base_cmdline="$base_cmdline atikos.luks=$LUKS_UUID"
     cat > "$config_path" <<EOF
 timeout: 3
 default_entry: 1
 editor_enabled: no
-interface_branding: BGOS
+interface_branding: atikOS
 verbose: no
 
-/BGOS
+/atikOS
     protocol: linux
     kernel_path: $kernel_path
     module_path: $initramfs_path
     cmdline: $base_cmdline loglevel=4
 
-/BGOS (verbose)
+/atikOS (verbose)
     protocol: linux
     kernel_path: $kernel_path
     module_path: $initramfs_path
@@ -736,18 +736,18 @@ EOF
         run_logged limine bios-install "$DISK"
     else
         run_logged efibootmgr -c -d "$DISK" -p "$EFI_PARTNUM" \
-            -L BGOS -l '\EFI\BGOS\BOOTX64.EFI'
+            -L atikOS -l '\EFI\atikOS\BOOTX64.EFI'
     fi
 
     INSTALL_STAGE="запис на Generation Phase A manifest"
-    info "Създавам начално поколение BGOS…"
-    mkdir -p "$TARGET/bgos/generations/1"
-    ln -sfn generations/1 "$TARGET/bgos/current"
+    info "Създавам начално поколение atikOS…"
+    mkdir -p "$TARGET/atikos/generations/1"
+    ln -sfn generations/1 "$TARGET/atikos/current"
     run_logged btrfs subvolume snapshot -r "$TARGET" "$TOP/@gen-1"
     config_hash=$(find "$TARGET/etc" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
     kernel_version=$(uname -r)
     mkdir -p "$TARGET/tmp"
-    package_list="$TARGET/tmp/bgos-xbps-query.txt"
+    package_list="$TARGET/tmp/atikos-xbps-query.txt"
     chroot "$TARGET" xbps-query -l >"$package_list" 2>>"$LOG" ||
         die "Неуспешно прочитане на инсталираните XBPS пакети."
     packages_json=$(awk '
@@ -772,12 +772,12 @@ EOF
         die "Не успях да обработя пакетния списък на XBPS за manifest.json."
     fi
     rm -f "$package_list"
-    cat > "$TARGET/bgos/generations/1/manifest.json" <<EOF
+    cat > "$TARGET/atikos/generations/1/manifest.json" <<EOF
 {
   "id": 1,
   "parent": null,
   "created_at": "$(date -u '+%Y-%m-%dT%H:%M:%SZ')",
-    "kernel": {"version": "$kernel_version", "package": "linux-bgos", "bzImage": "$manifest_kernel_path", "initramfs": "$manifest_initramfs_path"},
+    "kernel": {"version": "$kernel_version", "package": "linux-atikos", "bzImage": "$manifest_kernel_path", "initramfs": "$manifest_initramfs_path"},
   "rootfs_subvol": "@",
   "packages": {
 $packages_json
@@ -787,7 +787,7 @@ $packages_json
   "status": "pending"
 }
 EOF
-    chmod 644 "$TARGET/bgos/generations/1/manifest.json"
+    chmod 644 "$TARGET/atikos/generations/1/manifest.json"
 
     sync
 }
@@ -808,7 +808,7 @@ Root: $ROOT_PARTITION (ще бъде форматиран като Btrfs)
         encryption_summary="Системният дял ще бъде без криптиране."
     fi
     dialog --title "Потвърди инсталацията" --yesno \
-"Ще инсталирам BGOS desktop върху:
+"Ще инсталирам atikOS desktop върху:
 $target_summary
 $encryption_summary
 
@@ -830,19 +830,19 @@ main() {
             # A closed progress window must not interrupt disk writes.
             trap '' PIPE
             ;;
-        *) printf '%s\n' "Usage: bgos-install [--gui-worker]" >&2; exit 2 ;;
+        *) printf '%s\n' "Usage: atikos-install [--gui-worker]" >&2; exit 2 ;;
     esac
     if [ "$(id -u)" -ne 0 ]; then
         printf '%s\n' "Стартирай инсталатора с root права (sudo)." >&2
         exit 1
     fi
     umask 077
-    exec 9>/run/bgos-install.lock
+    exec 9>/run/atikos-install.lock
     if ! flock -n 9; then
         printf '%s\n' "Инсталаторът вече работи или не може да заключи сесията." >&2
         exit 1
     fi
-    WORK=$(mktemp -d /run/bgos-install.XXXXXXXX)
+    WORK=$(mktemp -d /run/atikos-install.XXXXXXXX)
     LOG="$WORK/install.log"
     SOURCE_ROOT="$WORK/source"
     TARGET="$WORK/target"
@@ -875,7 +875,7 @@ EFI: $EFI_PARTITION (запазен)"
         completion_target="$DISK"
     fi
     dialog --title "Инсталацията завърши" --msgbox \
-"BGOS е инсталирана върху:
+"atikOS е инсталирана върху:
 $completion_target
 
 Можеш да затвориш QEMU и да стартираш от флашката. Първото стартиране показва login prompt; влез с $USERNAME и зададената парола." \

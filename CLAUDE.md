@@ -1,4 +1,4 @@
-# BGOS — BullGharOS
+# atikOS — atikOS
 
 Real-time минимална Linux дистрибуция за sysadmin & developers.
 
@@ -26,18 +26,18 @@ Real-time минимална Linux дистрибуция за sysadmin & develo
 | Seat mgmt | seatd |
 | Bootloader | Limine (BIOS + UEFI) |
 | Elevation | sudo |
-| Installer (TUI) | собствен `bgos-install` |
+| Installer (TUI) | собствен `atikos-install` |
 | Installer (GUI) | Calamares (само в live ISO) |
 | ISO builder | форк на `void-mklive` |
 | Filesystem (default) | btrfs (subvolume layout за rollback) |
-| Rollback / generations | BGOS Generation System (виж `docs/GENERATIONS.md`) |
+| Rollback / generations | atikOS Generation System (виж `docs/GENERATIONS.md`) |
 
 ---
 
 ## Структура на repo
 
 ```
-BGOS/
+atikOS/
 ├── CLAUDE.md              # този файл (план и context за агентите)
 ├── README.md
 ├── LICENSE                # MIT
@@ -70,7 +70,7 @@ BGOS/
 │   └── srcpkgs/
 ├── mklive/                # ISO builder (форк на void-mklive)
 ├── installer/
-│   ├── bgos-install/      # TUI installer (POSIX shell + dialog/whiptail)
+│   ├── atikos-install/      # TUI installer (POSIX shell + dialog/whiptail)
 │   └── calamares/         # Calamares конфиг и модули
 ├── artwork/               # boot splash, wallpapers, лого
 ├── defaults/              # /etc skeletons
@@ -80,7 +80,7 @@ BGOS/
 │   ├── runit/
 │   └── skel/
 ├── scripts/
-│   └── bgos-rt-tune       # runtime RT tuning
+│   └── atikos-rt-tune       # runtime RT tuning
 └── docs/
 ```
 
@@ -95,11 +95,11 @@ BGOS/
 | M3 | Sway + Waybar сесия + vimb browser integration | 1 wk |
 | M4 | XBPS форк + първи локален repo build | 2 wk |
 | M5 | Live ISO boot-ва в QEMU и на metal | 2 wk |
-| M6 | TUI installer (bgos-install) + Generation Phase A (btrfs layout, manifests) | 2 wk |
+| M6 | TUI installer (atikos-install) + Generation Phase A (btrfs layout, manifests) | 2 wk |
 | M7 | Calamares интеграция | 1 wk |
 | M8 | RT tuning + cyclictest бенчмарки < 1ms | 1 wk |
 | M9 | **Alpha release** (ships Generation Phase A) | — |
-| M10 | Generation Phase B: `bgos-generation` CLI, rollback от bootloader, watchdog | 2 wk |
+| M10 | Generation Phase B: `atikos-generation` CLI, rollback от bootloader, watchdog | 2 wk |
 
 ---
 
@@ -141,7 +141,7 @@ BGOS/
 - Kernel cmdline (генериран от installer според CPU):
   `preempt=full threadirqs mitigations=off nowatchdog nmi_watchdog=0 isolcpus=<N> nohz_full=<N> rcu_nocbs=<N>`
 - Disabled by default: bluetooth, cups, avahi (opt-in при install)
-- `bgos-rt-tune` — shell скрипт:
+- `atikos-rt-tune` — shell скрипт:
   - IRQ affinity към housekeeping cores
   - CPU governor → `performance`
   - Transparent Huge Pages → `never`
@@ -151,14 +151,14 @@ BGOS/
 
 ## Фаза 4 — Build система
 
-- Форк на `void-packages` подмножество (само нужните пакети + BGOS-specific)
+- Форк на `void-packages` подмножество (само нужните пакети + atikOS-specific)
 - Форк на `void-mklive` за ISO генериране
 - CI: GitHub Actions — build ISO при tag, публикуване като release asset
 - Repo host: собствен S3/CDN за XBPS repo
 
 ## Фаза 5 — Installer
 
-**bgos-install (TUI, POSIX sh + whiptail):**
+**atikos-install (TUI, POSIX sh + whiptail):**
 1. Locale/keymap
 2. Disk partitioning (guided ext4/btrfs, manual)
 3. Optional LUKS + LVM
@@ -178,7 +178,7 @@ BGOS/
 - Bootloader: **Limine** (BIOS + UEFI single config)
 - Squashfs + zstd
 - Autologin в live user → Sway auto-start
-- Welcome overlay с бутон „Install BGOS" (стартира Calamares)
+- Welcome overlay с бутон „Install atikOS" (стартира Calamares)
 - Fastfetch при първи TTY login
 
 ---

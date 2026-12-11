@@ -1,4 +1,4 @@
-// BGOS default Waybar config
+// atikOS default Waybar config
 // SPDX-License-Identifier: MIT
 {
     "layer": "top",
@@ -23,10 +23,10 @@
     },
 
     "custom/installer": {
-        "format": "Install BGOS",
+        "format": "Install atikOS",
         "tooltip": true,
-        "tooltip-format": "Start the BGOS operating system installer",
-        "on-click": "swaymsg exec /usr/local/bin/bgos-install-gui"
+        "tooltip-format": "Start the atikOS operating system installer",
+        "on-click": "swaymsg exec /usr/local/bin/atikos-install-gui"
     },
 
     "clock": {

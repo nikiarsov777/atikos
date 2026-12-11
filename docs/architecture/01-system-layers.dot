@@ -32,7 +32,7 @@ digraph SystemLayers {
     subgraph cluster_services {
         label="System services (runsv)";
         style="dashed"; color="#888888"; fontname="DejaVu Sans"; fontsize=11;
-        services [label="seatd · dbus · dhcpcd · sshd · udevd (eudev)\nportd (BGOS port reaper)", fillcolor="#A3BE8C"];
+        services [label="seatd · dbus · dhcpcd · sshd · udevd (eudev)\nportd (atikOS port reaper)", fillcolor="#A3BE8C"];
     }
 
     subgraph cluster_session {

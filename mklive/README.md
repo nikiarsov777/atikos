@@ -1,6 +1,6 @@
-# mklive — BGOS Live ISO builder
+# mklive — atikOS Live ISO builder
 
-Форк на подходи от `void-mklive`, свит до нуждите на BGOS.
+Форк на подходи от `void-mklive`, свит до нуждите на atikOS.
 
 ## Пайплайн
 
@@ -12,7 +12,7 @@
     └── mklive/build-iso.sh
         ├── Live overlay and SquashFS
         ├── Limine and the Live and installed initramfs files
-        └── xorriso → build/bgos-live.iso
+        └── xorriso → build/atikos-live.iso
     │
     ▼
 dd → USB stick → bare-metal boot
@@ -48,9 +48,9 @@ dd → USB stick → bare-metal boot
 
 ## cmdline conventions
 
-- `bgos.live=1` — initramfs влиза в live mode (tmpfs overlay)
-- `root=live:LABEL=BGOS_LIVE` — initramfs търси USB/CD по label
-- Без `bgos.live=` → normal installed mode (виж `docs/GENERATIONS.md`)
+- `atikos.live=1` — initramfs влиза в live mode (tmpfs overlay)
+- `root=live:LABEL=ATIKOS_LIVE` — initramfs търси USB/CD по label
+- Без `atikos.live=` → normal installed mode (виж `docs/GENERATIONS.md`)
 
 ## Status
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 prefix='@PREFIX@'
-state="$HOME/.cache/bgos/${prefix##*/}"
+state="$HOME/.cache/atikos/${prefix##*/}"
 umask 077
 mkdir -p "$state"
 exec "$prefix/libexec/nginx" -p "$state/" -c "$prefix/etc/nginx.conf" "$@"

@@ -1,13 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# bgos-rt-tune — runtime RT latency tuning for BGOS
+# atikos-rt-tune — runtime RT latency tuning for atikOS
 #
 # Прилага sysctl / sysfs настройки за минимален jitter.
 # Изисква root.
 
 set -eu
 
-log() { printf '[bgos-rt-tune] %s\n' "$*"; }
+log() { printf '[atikos-rt-tune] %s\n' "$*"; }
 
 [ "$(id -u)" -eq 0 ] || { echo "must run as root" >&2; exit 1; }
 

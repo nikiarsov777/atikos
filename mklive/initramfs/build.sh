@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# mklive/initramfs/build.sh — сглобява BGOS live initramfs.
+# mklive/initramfs/build.sh — сглобява atikOS live initramfs.
 #
 # Usage: ./mklive/initramfs/build.sh [ROOTFS] [OUT] [KERNEL_RELEASE] [LIVE_MANIFEST]
 #   ROOTFS: source rootfs (за busybox, kernel modules)  default: build/rootfs
@@ -153,7 +153,7 @@ fi
 log "installing /init"
 install -m 0755 "$REPO_ROOT/mklive/initramfs/init" "$STAGING/init"
 if [ -n "$LIVE_MANIFEST" ]; then
-    install -m 0644 "$LIVE_MANIFEST" "$STAGING/etc/bgos-live.sha256"
+    install -m 0644 "$LIVE_MANIFEST" "$STAGING/etc/atikos-live.sha256"
     install -m 0644 "$REPO_ROOT/mklive/initramfs/udisks-live.rules" "$STAGING/etc/udisks-live.rules"
 fi
 

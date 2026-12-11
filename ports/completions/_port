@@ -1,6 +1,6 @@
 #compdef port
 # SPDX-License-Identifier: MIT
-# BGOS port — zsh completion.
+# atikOS port — zsh completion.
 # Completes package names only at the NAME position of:
 #   port ignite on [HOURS] <NAME>
 #   port ignite off <NAME>

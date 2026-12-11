@@ -1,4 +1,4 @@
-# BGOS Releases
+# atikOS Releases
 
 Two-track versioning:
 
@@ -39,5 +39,5 @@ Independent from git tag scheme.
 | Public release | Required |
 |---|---|
 | `alpha-N` | ISO boots on Reference Desktop, installer runs, Generation Phase A (btrfs layout + `manifest.json`), RT kernel with `PREEMPT_RT=y` |
-| `beta-N`  | Generation Phase B (bgos-generation CLI, Limine multi-entry rollback, boot-count auto-recovery, `bgos-upgrade` XBPS wrapper), soft-RT budgets on Reference Desktop |
+| `beta-N`  | Generation Phase B (atikos-generation CLI, Limine multi-entry rollback, boot-count auto-recovery, `atikos-upgrade` XBPS wrapper), soft-RT budgets on Reference Desktop |
 | `1.0.0`   | Phase B stable за 2+ месеца от beta, hard-RT stretch измерен на RT Reference |

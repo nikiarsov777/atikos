@@ -9,7 +9,7 @@ log() {
     printf '[run] %s\n' "$*"
 }
 
-log "building BGOS Live ISO"
+log "building atikOS Live ISO"
 "$REPO_ROOT/build.sh"
 
 log "booting Live ISO with the persistent virtual installer target"

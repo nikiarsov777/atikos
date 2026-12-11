@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# BGOS RT kernel build script — profile-driven, fragment-merged.
+# atikOS RT kernel build script — profile-driven, fragment-merged.
 #
 # Usage:
 #   ./build.sh [-p PROFILE] [-k KVER] [-r RTVER]
@@ -24,8 +24,8 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$REPO_ROOT/kernel/version.sh"
 
 PROFILE="generic"
-KVER="$BGOS_KERNEL_VERSION"
-RTVER="$BGOS_RT_VERSION"
+KVER="$ATIKOS_KERNEL_VERSION"
+RTVER="$ATIKOS_RT_VERSION"
 
 while getopts "p:k:r:h" opt; do
     case "$opt" in
@@ -60,13 +60,13 @@ fi
 FRAGMENTS_DIR="$REPO_ROOT/kernel/config/fragments"
 PROFILE_FILE="$FRAGMENTS_DIR/profiles/$PROFILE.config"
 SNAPSHOT_DIR="$REPO_ROOT/kernel/config/snapshots/${KVER}-${RTVER}"
-SNAPSHOT_FILE="$SNAPSHOT_DIR/bgos-$PROFILE.config"
+SNAPSHOT_FILE="$SNAPSHOT_DIR/atikos-$PROFILE.config"
 
 [ -f "$PROFILE_FILE" ] || { echo "profile not found: $PROFILE_FILE" >&2; exit 1; }
 
 command -v gpgv >/dev/null || { echo "gpgv is required to verify Linux release signatures." >&2; exit 1; }
 
-log() { printf '[bgos-build] %s\n' "$*"; }
+log() { printf '[atikos-build] %s\n' "$*"; }
 
 mkdir -p "$WORKDIR"
 WORKDIR="$(cd "$WORKDIR" && pwd)"
@@ -112,20 +112,20 @@ verify "$RTPATCH" "${RTPATCH%.xz}" "$RT_KEYRING"
 KSRC="linux-${KVER}"
 INPUTS=$(cd "$VERIFY_DIR" && sha256sum "${KTARBALL%.xz}" "${RTPATCH%.xz}")
 if [ -d "$KSRC" ]; then
-    [ -f "$KSRC/.bgos-source-inputs" ] &&
-        [ "$(cat "$KSRC/.bgos-source-inputs")" = "$INPUTS" ] ||
+    [ -f "$KSRC/.atikos-source-inputs" ] &&
+        [ "$(cat "$KSRC/.atikos-source-inputs")" = "$INPUTS" ] ||
         { echo "Existing $WORKDIR/$KSRC has different or unverified inputs. Use a clean WORKDIR." >&2; exit 1; }
 else
     log "extracting verified kernel and applying RT patch"
     tar -xf "$VERIFY_DIR/${KTARBALL%.xz}" -C "$VERIFY_DIR"
     patch -d "$VERIFY_DIR/$KSRC" -p1 --fuzz=0 < "$VERIFY_DIR/${RTPATCH%.xz}"
-    printf '%s\n' "$INPUTS" > "$VERIFY_DIR/$KSRC/.bgos-source-inputs"
+    printf '%s\n' "$INPUTS" > "$VERIFY_DIR/$KSRC/.atikos-source-inputs"
     mv -T "$VERIFY_DIR/$KSRC" "$KSRC"
 fi
 rm -f -- "$VERIFY_DIR/${KTARBALL%.xz}" "$VERIFY_DIR/${RTPATCH%.xz}"
 cd "$KSRC"
 
-# --- Apply BGOS custom patches ---
+# --- Apply atikOS custom patches ---
 if [ -d "$REPO_ROOT/kernel/patches" ]; then
     for p in "$REPO_ROOT/kernel/patches"/*.patch; do
         [ -e "$p" ] || continue

@@ -1,4 +1,4 @@
-# BGOS port
+# atikOS port
 
 ## Commands
 
@@ -16,7 +16,7 @@ Catalog lives in `/var/lib/port/catalog.json`; the activation manifest lives
 in `/var/lib/port/ignited.json`; the serialization lock is `/run/port.lock`.
 Package trees stay under `/port/<name>/`, which contains only software.
 
-Package commands run as the invoking user, or as the BGOS account when invoked
+Package commands run as the invoking user, or as the atikOS account when invoked
 directly by root. JOE, Midnight Commander, ncmpcpp, cmus, and htop start in detached
 pseudoterminals. Invoke `joe`, `mc`, or `ncmpcpp` from your terminal for
 interactive use. ncmpcpp needs a running MPD server configured in the client.
@@ -85,13 +85,13 @@ package and listen on loopback.
 
 The configuration for each server is in its package under `etc`.
 nginx keeps its PID file and temporary files under
-`~/.cache/bgos/nginx-VERSION` for the user who starts it.
+`~/.cache/atikos/nginx-VERSION` for the user who starts it.
 
 ## Building the packages
 
-Use an unprivileged user in a BGOS development environment. Install the upstream
+Use an unprivileged user in a atikOS development environment. Install the upstream
 build dependencies using Void packages. Extract the upstream source releases,
-then run the build commands from the BGOS checkout.
+then run the build commands from the atikOS checkout.
 
 ```sh
 ./ports/build-package joe 4.8 /path/to/joe-4.8
@@ -122,7 +122,7 @@ BUILD_SOURCEVERSION=COMMIT ./ports/build-package vscode VERSION /path/to/vscode-
 Use the release version in place of VERSION and the upstream Git commit in
 place of COMMIT. The C and Rust builds use one build job, with four for QEMU.
 They use a per-process virtual memory cap of 2 GiB, or 4 GiB for meli. The script
-stages binaries and metadata in `build/ports`. The normal BGOS rootfs build
+stages binaries and metadata in `build/ports`. The normal atikOS rootfs build
 copies the staged packages into `/port`. The image also needs the shared libraries required by
 the selected source releases.
 
@@ -185,7 +185,7 @@ removes expired activations before runit starts them. Legacy installs with
 
 Package names complete at the NAME position of `port ignite on [HOURS] <TAB>`
 and `port ignite off <TAB>`. Bash users need `bash-completion` installed (it
-ships in the BGOS base package set); zsh users get it through
+ships in the atikOS base package set); zsh users get it through
 `/usr/share/zsh/site-functions/_port` once `compinit` runs.
 
 ```
@@ -211,7 +211,7 @@ libraries. Create one with:
 
 ```sh
 sudo ./ports/bootstrap-void-root.sh /path/to/void-root \
-    /home/niki/Projects/BGOS/build/port-local/sources
+    /home/niki/Projects/atikOS/build/port-local/sources
 ```
 
 The script installs `base-minimal` plus the build dependencies listed below,

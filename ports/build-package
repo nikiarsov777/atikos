@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run as an unprivileged user in a BGOS build environment with package dev dependencies.
+# Run as an unprivileged user in a atikOS build environment with package dev dependencies.
 set -eu
 [ "$(id -u)" -ne 0 ] || { echo "Build packages without root." >&2; exit 1; }
 alias=${1:?usage: build-package PACKAGE VERSION SOURCE-DIRECTORY [PDF-PLUGIN-SOURCE]}
@@ -105,7 +105,7 @@ elif [ "$alias" = vscode ]; then
     sed "s|@PREFIX@|/port/$name|g" "$repo/ports/vscode-launch" > "$package/bin/vscode"
     chmod 755 "$package/bin/vscode"
 elif [ "$alias" = lxc ]; then
-    # BGOS has no preconfigured LXC bridge.
+    # atikOS has no preconfigured LXC bridge.
     cp config/etc/default.conf.unknown config/etc/default.conf.lxcbr
     meson setup "$work/meson" --prefix="/port/$name" --libdir=lib --sbindir=libexec \
         --localstatedir=/var --wrap-mode=nodownload \

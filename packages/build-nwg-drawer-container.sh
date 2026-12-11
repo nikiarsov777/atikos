@@ -43,7 +43,7 @@ setpriv --reuid=builder --regid="$BUILD_GID" --init-groups -- \
 		git -C "$SRC" checkout -- srcpkgs/nwg-drawer
 	fi
 	rm -rf "$SRC/srcpkgs/nwg-drawer"
-	cp -R /bgos-template "$SRC/srcpkgs/nwg-drawer"
+	cp -R /atikos-template "$SRC/srcpkgs/nwg-drawer"
 	cd "$SRC"
 	bash ./xbps-src binary-bootstrap
 	bash ./xbps-src pkg nwg-drawer
@@ -55,9 +55,9 @@ pkg="$(find "$SRC/hostdir/binpkgs" -type f -name 'nwg-drawer-*.xbps' -print | so
 	exit 1
 }
 
-cp "$pkg" /bgos-repo/
-xbps-rindex -a "/bgos-repo/${pkg##*/}"
-printf '%s\n' "$BUILD_KEY" > /bgos-repo/.build-key
+cp "$pkg" /atikos-repo/
+xbps-rindex -a "/atikos-repo/${pkg##*/}"
+printf '%s\n' "$BUILD_KEY" > /atikos-repo/.build-key
 
 if git -C "$SRC" ls-files --error-unmatch srcpkgs/nwg-drawer/template >/dev/null 2>&1; then
 	git -C "$SRC" checkout -- srcpkgs/nwg-drawer

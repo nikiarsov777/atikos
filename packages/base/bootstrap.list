@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# BGOS bootstrap.list — минимален set за chroot от Void repo.
+# atikOS bootstrap.list — минимален set за chroot от Void repo.
 # Изисква се от rootfs/bootstrap.sh (phase 1).
 # След bootstrap `base-voidstrap` се премахва (виж rebrand.sh).
 #

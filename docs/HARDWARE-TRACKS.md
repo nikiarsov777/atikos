@@ -1,11 +1,11 @@
-# BGOS Hardware Tracks
+# atikOS Hardware Tracks
 
-BGOS validation се разделя на **три отделни tracks**, всеки със собствена
+atikOS validation се разделя на **три отделни tracks**, всеки със собствена
 цел и критерий за приемливост.
 
 ```
 Reference hardware
-├── Reference Desktop     ← BGOS desktop compatibility
+├── Reference Desktop     ← atikOS desktop compatibility
 ├── RT Reference          ← cyclictest / PREEMPT_RT validation
 └── QEMU                  ← deterministic CI regression
 ```
@@ -26,7 +26,7 @@ Reference hardware
 ## 2. Reference Desktop (TBD)
 
 - **Роля:** Compatibility valid target — fixed hardware, представителен за
-  типичен BGOS desktop потребител (sysadmin / dev).
+  типичен atikOS desktop потребител (sysadmin / dev).
 - **Използва се за:** Bare-metal ISO boot, desktop UX regression, driver
   coverage (WiFi, GPU, audio, USB, sleep).
 - **Профил:** `generic`.

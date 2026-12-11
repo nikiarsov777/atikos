@@ -1,2 +1,2 @@
 #!/bin/sh
-exec agetty --noclear -n -l /usr/local/sbin/bgos-tty1-launch tty1 linux
+exec agetty --noclear -n -l /usr/local/sbin/atikos-tty1-launch tty1 linux

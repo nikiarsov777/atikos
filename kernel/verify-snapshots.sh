@@ -8,8 +8,8 @@ set -eu
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$REPO_ROOT/kernel/version.sh"
-KVER="${KVER:-$BGOS_KERNEL_VERSION}"
-RTVER="${RTVER:-$BGOS_RT_VERSION}"
+KVER="${KVER:-$ATIKOS_KERNEL_VERSION}"
+RTVER="${RTVER:-$ATIKOS_RT_VERSION}"
 
 PROFILES_DIR="$REPO_ROOT/kernel/config/fragments/profiles"
 SNAP_DIR="$REPO_ROOT/kernel/config/snapshots/${KVER}-${RTVER}"
@@ -24,7 +24,7 @@ BUILD_KDIR="$SNAPSHOT_WORKDIR/linux-${KVER}"
 drift=0
 for pf in "$PROFILES_DIR"/*.config; do
     p="$(basename "$pf" .config)"
-    snap="$SNAP_DIR/bgos-$p.config"
+    snap="$SNAP_DIR/atikos-$p.config"
     [ -f "$snap" ] || { echo "MISSING snapshot: $snap"; drift=1; continue; }
 
     WORKDIR="$SNAPSHOT_WORKDIR" KERNEL_DOWNLOAD_DIR="${KERNEL_DOWNLOAD_DIR:-$BUILD_CACHE}" \

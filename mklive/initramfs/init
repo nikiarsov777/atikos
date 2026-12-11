@@ -1,16 +1,16 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# BGOS live initramfs init — PID 1 in initramfs stage.
+# atikOS live initramfs init — PID 1 in initramfs stage.
 
 set -eu
 
 log() {
-    printf '[bgos-live] %s\n' "$*" >/dev/kmsg 2>/dev/null ||
-        printf '[bgos-live] %s\n' "$*"
+    printf '[atikos-live] %s\n' "$*" >/dev/kmsg 2>/dev/null ||
+        printf '[atikos-live] %s\n' "$*"
 }
 
 die() {
-    printf '[bgos-live] FATAL: %s\n' "$*" >&2
+    printf '[atikos-live] FATAL: %s\n' "$*" >&2
     while :; do sleep 3600; done
 }
 
@@ -36,7 +36,7 @@ mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
 
-log "BGOS live init starting"
+log "atikOS live init starting"
 
 # ---------- 2. Kernel modules ----------
 if [ -d /lib/modules ]; then
@@ -93,11 +93,11 @@ unlock_root() (
     trap 'stty "$terminal_state"' EXIT
     stty -echo || exit 1
     for attempt in 1 2 3; do
-        printf '%s' 'BGOS: Enter passphrase for the system disk (US keyboard): '
+        printf '%s' 'atikOS: Enter passphrase for the system disk (US keyboard): '
         IFS= read -r disk_password || exit 1
         printf '\n'
         if printf '%s' "$disk_password" |
-            LD_LIBRARY_PATH=/usr/lib cryptsetup open --type luks --key-file=- "$1" bgos-root
+            LD_LIBRARY_PATH=/usr/lib cryptsetup open --type luks --key-file=- "$1" atikos-root
         then
             exit 0
         fi
@@ -109,20 +109,20 @@ unlock_root() (
 # ---------- 4. Find live source ----------
 ROOT_SPEC="$(cmdline_get root)"
 
-# Installed systems use a block-device UUID; Live media uses a BGOS_LIVE
+# Installed systems use a block-device UUID; Live media uses a ATIKOS_LIVE
 # label and the SquashFS overlay path below.
 case "$ROOT_SPEC" in
     UUID=*)
         ROOT_UUID="${ROOT_SPEC#UUID=}"
-        LUKS_UUID="$(cmdline_get bgos.luks)"
+        LUKS_UUID="$(cmdline_get atikos.luks)"
         if [ -n "$LUKS_UUID" ]; then
             command -v cryptsetup >/dev/null || die "cryptsetup missing from installed initramfs"
             CRYPT_DEV=$(find_uuid "$LUKS_UUID") || die "could not find LUKS UUID $LUKS_UUID"
             # dm-crypt may be built in or loaded from the installed initramfs.
             modprobe dm_crypt 2>/dev/null || true
             mkdir -p /dev/mapper
-            unlock_root "$CRYPT_DEV" || die "could not unlock the BGOS root"
-            ROOT_DEV=/dev/mapper/bgos-root
+            unlock_root "$CRYPT_DEV" || die "could not unlock the atikOS root"
+            ROOT_DEV=/dev/mapper/atikos-root
             tags=$(blkid "$ROOT_DEV" 2>/dev/null || true)
             case " $tags " in
                 *" UUID=\"$ROOT_UUID\""*) ;;
@@ -153,27 +153,27 @@ case "$ROOT_SPEC" in
                 die "could not move /$fs into installed root"
         done
 
-        log "switch_root → installed BGOS"
+        log "switch_root → installed atikOS"
         exec switch_root /newroot /sbin/runit-init
         ;;
     *)
         ;;
 esac
 
-LABEL="BGOS_LIVE"
+LABEL="ATIKOS_LIVE"
 
 case "$ROOT_SPEC" in
     live:LABEL=*) LABEL="${ROOT_SPEC#live:LABEL=}" ;;
 esac
 
-[ -s /etc/bgos-live.sha256 ] || die "live image verification manifest missing"
+[ -s /etc/atikos-live.sha256 ] || die "live image verification manifest missing"
 
 verify_live_source() {
     cd /live-source || return 1
     while read -r expected path; do
         actual=$(sha256sum "$path") || return 1
         [ "${actual%% *}" = "$expected" ] || return 1
-    done < /etc/bgos-live.sha256
+    done < /etc/atikos-live.sha256
 }
 
 try_live_source() {
@@ -181,7 +181,7 @@ try_live_source() {
     mount -t iso9660 -o ro,nodev,nosuid,noexec "$1" /live-source 2>/dev/null ||
         return 1
     if (verify_live_source); then
-        log "verified BGOS live media on $1"
+        log "verified atikOS live media on $1"
         SOURCE_DEV=$1
         return 0
     fi
@@ -190,7 +190,7 @@ try_live_source() {
     return 1
 }
 
-log "searching for verified BGOS live media: $LABEL"
+log "searching for verified atikOS live media: $LABEL"
 SOURCE_DEV=""
 label_device="$(blkid -L "$LABEL" 2>/dev/null || true)"
 if ! try_live_source "$label_device"; then
@@ -199,7 +199,7 @@ if ! try_live_source "$label_device"; then
         try_live_source "$dev" && break
     done
 fi
-[ -n "$SOURCE_DEV" ] || die "no verified BGOS live media found"
+[ -n "$SOURCE_DEV" ] || die "no verified atikOS live media found"
 
 # ---------- 5. Mount SquashFS ----------
 log "mounting squashfs (ro)"
@@ -231,7 +231,7 @@ mount -t overlay overlay \
 # This file is in the Live overlay, outside the SquashFS copied by the installer.
 if [ -f /etc/udisks-live.rules ]; then
     mkdir -p /newroot/etc/polkit-1/rules.d
-    cp /etc/udisks-live.rules /newroot/etc/polkit-1/rules.d/49-bgos-live-udisks.rules
+    cp /etc/udisks-live.rules /newroot/etc/polkit-1/rules.d/49-atikos-live-udisks.rules
 fi
 
 # ---------- 8. Keep live media accessible ----------
@@ -252,7 +252,7 @@ for fs in dev proc sys; do
         die "could not move /$fs into new root"
 done
 
-# ---------- 11. Switch to BGOS ----------
+# ---------- 11. Switch to atikOS ----------
 [ -x /newroot/sbin/runit-init ] ||
     die "/sbin/runit-init missing in new root"
 

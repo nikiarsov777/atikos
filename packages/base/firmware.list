@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# BGOS firmware.list — mainstream binary blobs.
+# atikOS firmware.list — mainstream binary blobs.
 # Installer избира по CPU/GPU detection. Common Wi-Fi firmware is in runtime.
 
 # --- CPU microcode ---

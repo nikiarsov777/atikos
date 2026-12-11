@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# rootfs/rebrand.sh — replace Void identity with BGOS, install BGOS defaults.
+# rootfs/rebrand.sh — replace Void identity with atikOS, install atikOS defaults.
 #
 # Usage:
 #   ./rebrand.sh <ROOTFS_DIR>
@@ -16,7 +16,7 @@
 #       No passwordless root and no serial autologin.
 #
 # Note:
-#   Sway/tty1 autologin is currently BGOS desktop behavior and remains
+#   Sway/tty1 autologin is currently atikOS desktop behavior and remains
 #   enabled when agetty-tty1 exists.
 
 set -eu
@@ -101,9 +101,9 @@ chown 0:0 "$ROOTFS/root" 2>/dev/null || true
 log "writing /etc/os-release"
 
 cat > "$ROOTFS/etc/os-release" <<'EOF'
-NAME="BGOS"
-PRETTY_NAME="BGOS (BullGharOS)"
-ID=bgos
+NAME="atikOS"
+PRETTY_NAME="atikOS"
+ID=atikos
 ID_LIKE=void
 VERSION="0.0-alpha"
 VERSION_ID="0.0"
@@ -116,7 +116,7 @@ EOF
 
 log "setting default hostname"
 
-echo "bgos" > "$ROOTFS/etc/hostname"
+echo "atikos" > "$ROOTFS/etc/hostname"
 
 # ---------------------------------------------------------------------------
 # /etc/issue
@@ -125,7 +125,7 @@ echo "bgos" > "$ROOTFS/etc/hostname"
 log "writing /etc/issue"
 
 cat > "$ROOTFS/etc/issue" <<'EOF'
-BGOS \r (\n) (\l)
+atikOS \r (\n) (\l)
 
 EOF
 
@@ -135,7 +135,7 @@ EOF
 
 cat > "$ROOTFS/etc/motd" <<'EOF'
 
-Welcome to BGOS (BullGharOS) — real-time minimal Linux.
+Welcome to atikOS — real-time minimal Linux.
 
 EOF
 
@@ -148,36 +148,36 @@ rm -f \
     2>/dev/null || true
 
 # ---------------------------------------------------------------------------
-# BGOS runtime helpers
+# atikOS runtime helpers
 # ---------------------------------------------------------------------------
 
-log "installing BGOS defaults"
+log "installing atikOS defaults"
 
-[ -f "$REPO_ROOT/scripts/bgos-rt-tune" ] ||
-    die "missing scripts/bgos-rt-tune"
+[ -f "$REPO_ROOT/scripts/atikos-rt-tune" ] ||
+    die "missing scripts/atikos-rt-tune"
 
-[ -f "$REPO_ROOT/scripts/bgos-tty1-launch" ] ||
-    die "missing scripts/bgos-tty1-launch"
-
-install -Dm755 \
-    "$REPO_ROOT/scripts/bgos-rt-tune" \
-    "$ROOTFS/usr/local/sbin/bgos-rt-tune"
+[ -f "$REPO_ROOT/scripts/atikos-tty1-launch" ] ||
+    die "missing scripts/atikos-tty1-launch"
 
 install -Dm755 \
-    "$REPO_ROOT/scripts/bgos-tty1-launch" \
-    "$ROOTFS/usr/local/sbin/bgos-tty1-launch"
+    "$REPO_ROOT/scripts/atikos-rt-tune" \
+    "$ROOTFS/usr/local/sbin/atikos-rt-tune"
 
 install -Dm755 \
-    "$REPO_ROOT/installer/bgos-install/bgos-install" \
-    "$ROOTFS/usr/local/sbin/bgos-install"
+    "$REPO_ROOT/scripts/atikos-tty1-launch" \
+    "$ROOTFS/usr/local/sbin/atikos-tty1-launch"
+
+install -Dm755 \
+    "$REPO_ROOT/installer/atikos-install/atikos-install" \
+    "$ROOTFS/usr/local/sbin/atikos-install"
 
 install -Dm644 \
-    "$REPO_ROOT/images/BGOS.png" \
-    "$ROOTFS/usr/share/bgos/BGOS.png"
+    "$REPO_ROOT/images/atikOS.png" \
+    "$ROOTFS/usr/share/atikos/atikOS.png"
 
 install -Dm644 \
     "$REPO_ROOT/images/fastfetch-wallpaper.png" \
-    "$ROOTFS/usr/share/backgrounds/bgos/fastfetch-wallpaper.png"
+    "$ROOTFS/usr/share/backgrounds/atikos/fastfetch-wallpaper.png"
 
 # ---------------------------------------------------------------------------
 # Desktop defaults
@@ -223,70 +223,70 @@ install -Dm644 \
 # User
 # ---------------------------------------------------------------------------
 
-log "configuring BGOS user"
+log "configuring atikOS user"
 
-# Create bgos user by direct file edit (see comment on group management
+# Create atikos user by direct file edit (see comment on group management
 # below for why we avoid shadow-utils' -R chroot mode).
-if ! grep -q '^bgos:x:1000:' "$ROOTFS/etc/group"; then
-    printf 'bgos:x:1000:\n' >> "$ROOTFS/etc/group"
+if ! grep -q '^atikos:x:1000:' "$ROOTFS/etc/group"; then
+    printf 'atikos:x:1000:\n' >> "$ROOTFS/etc/group"
 fi
-if ! grep -q '^bgos:' "$ROOTFS/etc/passwd"; then
-    printf 'bgos:x:1000:1000::/home/bgos:/bin/bash\n' \
+if ! grep -q '^atikos:' "$ROOTFS/etc/passwd"; then
+    printf 'atikos:x:1000:1000::/home/atikos:/bin/bash\n' \
         >> "$ROOTFS/etc/passwd"
 fi
 
-# BGOS desktop user is passwordless for the automatic tty1 login.
+# atikOS desktop user is passwordless for the automatic tty1 login.
 # `passwd -R` needs the caller's UID in the chroot's /etc/passwd, which is
 # not guaranteed here (root on host may not exist inside the fresh rootfs).
 # Edit shadow directly to remove the password field.
-if [ -f "$ROOTFS/etc/shadow" ] && grep -q '^bgos:' "$ROOTFS/etc/shadow"; then
-    sed -i 's/^bgos:[^:]*:/bgos::/' "$ROOTFS/etc/shadow"
+if [ -f "$ROOTFS/etc/shadow" ] && grep -q '^atikos:' "$ROOTFS/etc/shadow"; then
+    sed -i 's/^atikos:[^:]*:/atikos::/' "$ROOTFS/etc/shadow"
 else
-    printf 'bgos::%s:0:99999:7:::\n' "$(( $(date +%s) / 86400 ))" \
+    printf 'atikos::%s:0:99999:7:::\n' "$(( $(date +%s) / 86400 ))" \
         >> "$ROOTFS/etc/shadow"
 fi
 
-mkdir -p "$ROOTFS/home/bgos"
+mkdir -p "$ROOTFS/home/atikos"
 install -Dm644 \
     "$REPO_ROOT/defaults/sway/config" \
-    "$ROOTFS/home/bgos/.config/sway/config"
+    "$ROOTFS/home/atikos/.config/sway/config"
 install -Dm644 \
     "$REPO_ROOT/defaults/waybar/config.jsonc" \
-    "$ROOTFS/home/bgos/.config/waybar/config.jsonc"
+    "$ROOTFS/home/atikos/.config/waybar/config.jsonc"
 install -Dm644 \
     "$REPO_ROOT/defaults/waybar/style.css" \
-    "$ROOTFS/home/bgos/.config/waybar/style.css"
+    "$ROOTFS/home/atikos/.config/waybar/style.css"
 install -Dm644 \
     "$REPO_ROOT/defaults/foot/foot.ini" \
-    "$ROOTFS/home/bgos/.config/foot/foot.ini"
+    "$ROOTFS/home/atikos/.config/foot/foot.ini"
 install -Dm644 \
     "$REPO_ROOT/defaults/fastfetch/config.jsonc" \
-    "$ROOTFS/home/bgos/.config/fastfetch/config.jsonc"
+    "$ROOTFS/home/atikos/.config/fastfetch/config.jsonc"
 install -Dm644 \
     "$REPO_ROOT/defaults/fastfetch/logo.txt" \
-    "$ROOTFS/home/bgos/.config/fastfetch/logo.txt"
+    "$ROOTFS/home/atikos/.config/fastfetch/logo.txt"
 install -Dm644 \
     "$REPO_ROOT/defaults/skel/.bashrc" \
-    "$ROOTFS/home/bgos/.bashrc"
+    "$ROOTFS/home/atikos/.bashrc"
 install -Dm644 \
     "$REPO_ROOT/defaults/skel/.bash_profile" \
-    "$ROOTFS/home/bgos/.bash_profile"
-chown 1000:1000 "$ROOTFS/home/bgos"
-chown -R 1000:1000 "$ROOTFS/home/bgos/.config"
-cat > "$ROOTFS/home/bgos/.profile" <<'EOF'
+    "$ROOTFS/home/atikos/.bash_profile"
+chown 1000:1000 "$ROOTFS/home/atikos"
+chown -R 1000:1000 "$ROOTFS/home/atikos/.config"
+cat > "$ROOTFS/home/atikos/.profile" <<'EOF'
 export XDG_RUNTIME_DIR=/run/user/1000
 EOF
 
-chown 1000:1000 "$ROOTFS/home/bgos/.profile"
-chmod 644 "$ROOTFS/home/bgos/.profile"
-chmod 755 "$ROOTFS/home/bgos"
+chown 1000:1000 "$ROOTFS/home/atikos/.profile"
+chmod 644 "$ROOTFS/home/atikos/.profile"
+chmod 755 "$ROOTFS/home/atikos"
 
 # ---------------------------------------------------------------------------
 # TTY1 autologin
 # ---------------------------------------------------------------------------
 log "configuring tty1 autologin"
 
-# Enable D-Bus and seatd for the BGOS desktop session. The desktop user needs
+# Enable D-Bus and seatd for the atikOS desktop session. The desktop user needs
 # video for DRM devices and audio for direct PulseAudio device access.
 RUNSVDIR="$ROOTFS/etc/runit/runsvdir/default"
 [ -d "$RUNSVDIR" ] || die "runit default service directory missing: $RUNSVDIR"
@@ -308,7 +308,7 @@ fi
 #
 # We do NOT use `usermod -R` / `groupadd -R` here. Those tools chroot into
 # $ROOTFS and rely on shadow-utils plumbing (login.defs, lock files,
-# libnss working inside the chroot). On a freshly-bootstrapped BGOS
+# libnss working inside the chroot). On a freshly-bootstrapped atikOS
 # rootfs any of those can be missing or stale, producing opaque errors
 # like `usermod: cannot open /etc/passwd` even though the file is right
 # there and readable.
@@ -356,7 +356,7 @@ add_user_to_group() {
         END { exit found ? 0 : 1 }
     ' "$GROUP_FILE" && return 0
 
-    tmp="$GROUP_FILE.bgos.$$"
+    tmp="$GROUP_FILE.atikos.$$"
     awk -F: -v OFS=: -v g="$_grp" -v u="$_user" '
         $1 == g {
             if ($4 == "") $4 = u
@@ -374,7 +374,7 @@ if [ -d "$ROOTFS/etc/sv/NetworkManager" ]; then
     ln -snf /etc/sv/NetworkManager "$RUNSVDIR/NetworkManager"
     log "enabled NetworkManager; disabled competing dhcpcd/wpa_supplicant services"
     ensure_group network
-    add_user_to_group bgos network
+    add_user_to_group atikos network
 elif [ -d "$ROOTFS/etc/sv/dhcpcd" ]; then
     rm -f "$RUNSVDIR/NetworkManager" "$RUNSVDIR/wpa_supplicant"
     ln -snf /etc/sv/dhcpcd "$RUNSVDIR/dhcpcd"
@@ -394,16 +394,16 @@ ensure_group input
 ensure_group rtusers
 ensure_group wheel
 for grp in _seatd video audio input wheel; do
-    add_user_to_group bgos "$grp"
+    add_user_to_group atikos "$grp"
 done
 
 # Live media uses automatic login and an ephemeral root overlay. Allowing the
 # live user to administer that session without a password is intentional.
 mkdir -p "$ROOTFS/etc/sudoers.d"
-cat > "$ROOTFS/etc/sudoers.d/10-bgos-live" <<'EOF'
-bgos ALL=(ALL:ALL) NOPASSWD: ALL
+cat > "$ROOTFS/etc/sudoers.d/10-atikos-live" <<'EOF'
+atikos ALL=(ALL:ALL) NOPASSWD: ALL
 EOF
-chmod 440 "$ROOTFS/etc/sudoers.d/10-bgos-live"
+chmod 440 "$ROOTFS/etc/sudoers.d/10-atikos-live"
 
 SUDOERS="$ROOTFS/etc/sudoers"
 [ -f "$SUDOERS" ] || : > "$SUDOERS"
@@ -430,7 +430,7 @@ mkdir -p /run/user/1000
 chown 1000:1000 /run/user/1000
 chmod 700 /run/user/1000
 
-exec agetty --noclear --autologin bgos tty1 linux
+exec agetty --noclear --autologin atikos tty1 linux
 EOF
 
 chmod 755 "$ROOTFS/etc/sv/agetty-tty1/run"

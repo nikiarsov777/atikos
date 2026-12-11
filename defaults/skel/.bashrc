@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Show the BGOS system summary in interactive terminal sessions.
+# Show the atikOS system summary in interactive terminal sessions.
 
 case $- in
     *i*) ;;

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
-# BGOS runtime.list — минимален runtime baseline.
+# atikOS runtime.list — минимален runtime baseline.
 # Всеки пакет с обосновка. Ако не може да се обоснове → не влиза.
 
 # --- Init & PID 1 ---
 runit                  # PID 1, service supervisor
 runit-void             # Void runit integration (early boot scripts)
-python3                # BGOS port package manager
+python3                # atikOS port package manager
 
 # --- Core userland (POSIX baseline) ---
 base-files             # /etc/os-release skeleton (rebrand-ва се)
@@ -54,11 +54,11 @@ btrfs-progs            # btrfs userspace
 dosfstools             # mkfs.vfat (EFI system partition)
 cryptsetup             # LUKS
 lvm2                   # LVM (optional install-time)
-newt                   # whiptail TUI used by bgos-install
+newt                   # whiptail TUI used by atikos-install
 
 # --- Boot integration ---
 limine                 # bootloader (BIOS + UEFI)
-efibootmgr             # register BGOS in UEFI NVRAM for existing-partition installs
+efibootmgr             # register atikOS in UEFI NVRAM for existing-partition installs
 busybox                # multi-call binary; използва се в mklive initramfs (M5)
 
 # --- Info ---

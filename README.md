@@ -1,4 +1,4 @@
-# BGOS — BullGharOS
+# atikOS — atikOS
 
 Real-time минимална Linux дистрибуция за sysadmin & developers.
 

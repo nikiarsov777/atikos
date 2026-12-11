@@ -7,8 +7,8 @@ import subprocess
 import sys
 
 
-TITLE = "BGOS Installer"
-WORKER = "/usr/local/sbin/bgos-install"
+TITLE = "atikOS Installer"
+WORKER = "/usr/local/sbin/atikos-install"
 
 
 def read_field(stream):
@@ -136,14 +136,14 @@ def run_installer():
 
 def main():
     if os.geteuid() == 0:
-        print("Стартирай графичния инсталатор като потребител на BGOS Live.", file=sys.stderr)
+        print("Стартирай графичния инсталатор като потребител на atikOS Live.", file=sys.stderr)
         return 1
     try:
         status, shown_error = run_installer()
         if status and not shown_error:
             show_dialog([
                 "--title", "ГРЕШКА", "--msgbox",
-                "Инсталаторът спря. Провери дали си в BGOS Live и дали sudo е достъпно.",
+                "Инсталаторът спря. Провери дали си в atikOS Live и дали sudo е достъпно.",
                 "0", "0",
             ])
         return status

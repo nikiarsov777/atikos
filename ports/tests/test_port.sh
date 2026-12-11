@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# BGOS port — behavioural tests. Runs as a regular user with isolated paths.
+# atikOS port — behavioural tests. Runs as a regular user with isolated paths.
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

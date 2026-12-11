@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Installed into the writable Live overlay only. BGOS Live already grants
-// the bgos account passwordless sudo and GNOME Disks delegates to UDisks.
+// Installed into the writable Live overlay only. atikOS Live already grants
+// the atikos account passwordless sudo and GNOME Disks delegates to UDisks.
 polkit.addRule(function(action, subject) {
-    if (subject.user === "bgos" && [
+    if (subject.user === "atikos" && [
         "org.freedesktop.udisks2.modify-device",
         "org.freedesktop.udisks2.modify-device-system",
         "org.freedesktop.udisks2.modify-device-other-seat",

@@ -3,7 +3,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOTFS="$REPO_ROOT/build/rootfs"
-ISO_OUT="$REPO_ROOT/build/bgos-live.iso"
+ISO_OUT="$REPO_ROOT/build/atikos-live.iso"
 . "$REPO_ROOT/rootfs/boot-layout.sh"
 
 cd "$REPO_ROOT"
@@ -12,7 +12,7 @@ mkdir -p "$REPO_ROOT/build"
 # Persistent kernel workdir: the extracted source tree and the compiled
 # objects live here across builds so incremental rebuilds take seconds
 # instead of hours. `kernel/build.sh` verifies the cached source against
-# `.bgos-source-inputs` before reusing it, so stale/tampered trees are
+# `.atikos-source-inputs` before reusing it, so stale/tampered trees are
 # rejected automatically. Set CLEAN_KERNEL=1 to wipe the cache.
 KERNEL_WORKDIR="$REPO_ROOT/build/kernel"
 if [[ "${CLEAN_KERNEL:-0}" == 1 ]]; then
@@ -33,7 +33,7 @@ if [[ ! "$BOOTSTRAP_MAX_ATTEMPTS" =~ ^[1-9][0-9]*$ ]]; then
     printf '[build] ERROR: BOOTSTRAP_MAX_ATTEMPTS must be a positive integer\n' >&2
     exit 2
 fi
-if [[ -d "$ROOTFS" && ! -f "$ROOTFS/usr/share/bgos/rootfs-build" \
+if [[ -d "$ROOTFS" && ! -f "$ROOTFS/usr/share/atikos/rootfs-build" \
     && "$BOOTSTRAP_FORCE_REBUILD" != 1 ]]; then
     printf '[build] found an incomplete rootfs; resuming it to reuse the XBPS cache\n'
     BOOTSTRAP_FORCE_REBUILD=0
@@ -75,7 +75,7 @@ done
 
 check_rootfs_boot_layout "$ROOTFS"
 
-printf '[build] installing BGOS kernel into rootfs\n'
+printf '[build] installing atikOS kernel into rootfs\n'
 WORKDIR="$KERNEL_WORKDIR" "$REPO_ROOT/kernel/install-kernel.sh" "$ROOTFS"
 
 printf '[build] building live ISO\n'

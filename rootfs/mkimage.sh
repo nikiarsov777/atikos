@@ -18,10 +18,10 @@
 #
 # The resulting image is intended for:
 #   - QEMU development
-#   - early BGOS rootfs testing
+#   - early atikOS rootfs testing
 #
-# This is NOT the BGOS installed-disk layout.
-# Installed BGOS will use Btrfs + generations/rollback.
+# This is NOT the atikOS installed-disk layout.
+# Installed atikOS will use Btrfs + generations/rollback.
 
 set -eu
 
@@ -119,7 +119,7 @@ log "creating ext4 filesystem"
 mkfs.ext4 \
     -q \
     -F \
-    -L BGOS \
+    -L atikOS \
     "$IMG"
 
 # ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# qemu-test.sh — boot BGOS RT kernel в QEMU с busybox initramfs
+# qemu-test.sh — boot atikOS RT kernel в QEMU с busybox initramfs
 #
 # Usage: ./qemu-test.sh [KVER]
 #
@@ -10,7 +10,7 @@ set -eu
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$REPO_ROOT/kernel/version.sh"
-KVER="${1:-$BGOS_KERNEL_VERSION}"
+KVER="${1:-$ATIKOS_KERNEL_VERSION}"
 WORKDIR="${WORKDIR:-$REPO_ROOT/build}"
 KIMG="$WORKDIR/linux-${KVER}/arch/x86/boot/bzImage"
 INITRD="$WORKDIR/initramfs.cpio.gz"

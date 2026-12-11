@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# BGOS port — bash completion.
+# atikOS port — bash completion.
 # Completes package names only at the NAME position of:
 #   port ignite on [HOURS] <NAME>
 #   port ignite off <NAME>

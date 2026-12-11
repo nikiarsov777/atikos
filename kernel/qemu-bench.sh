@@ -15,8 +15,8 @@ set -eu
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$REPO_ROOT/kernel/version.sh"
-KVER="${KVER:-$BGOS_KERNEL_VERSION}"
-RTVER="${RTVER:-$BGOS_RT_VERSION}"
+KVER="${KVER:-$ATIKOS_KERNEL_VERSION}"
+RTVER="${RTVER:-$ATIKOS_RT_VERSION}"
 WORKDIR="${WORKDIR:-$REPO_ROOT/build}"
 KIMG="$WORKDIR/linux-${KVER}/arch/x86/boot/bzImage"
 BASELINE="$REPO_ROOT/kernel/qemu/baseline.json"
@@ -63,7 +63,7 @@ cat > "$IRD/init" <<'EOF'
 mount -t proc     proc     /proc
 mount -t sysfs    sysfs    /sys
 mount -t devtmpfs devtmpfs /dev
-echo "== BGOS QEMU bench =="
+echo "== atikOS QEMU bench =="
 uname -a
 [ -r /sys/kernel/realtime ] && echo "realtime: $(cat /sys/kernel/realtime)"
 echo "-- cyclictest start --"

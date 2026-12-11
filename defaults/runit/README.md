@@ -1,4 +1,4 @@
-# BGOS runit services
+# atikOS runit services
 
 Service дефиниции за runit. Всяка папка съдържа `run` скрипт (задължителен),
 опционално `finish` и `log/run`.

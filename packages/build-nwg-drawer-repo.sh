@@ -45,9 +45,9 @@ fi
 echo "[nwg-drawer] cache miss; building with persistent source and Go caches"
 
 docker run --rm --privileged \
-	-v "$REPO_ROOT/packages/srcpkgs/nwg-drawer:/bgos-template:ro" \
-	-v "$REPO_ROOT/packages/build-nwg-drawer-container.sh:/bgos-build.sh:ro" \
-	-v "$OUT:/bgos-repo" \
+	-v "$REPO_ROOT/packages/srcpkgs/nwg-drawer:/atikos-template:ro" \
+	-v "$REPO_ROOT/packages/build-nwg-drawer-container.sh:/atikos-build.sh:ro" \
+	-v "$OUT:/atikos-repo" \
 	-v "$CACHE:/build-cache" \
 	-e XBPS_ARCH=x86_64 \
 	-e VOID_REPO="$VOID_REPO" \
@@ -55,4 +55,4 @@ docker run --rm --privileged \
 	-e BUILD_GID="$BUILD_GID" \
 	-e BUILD_KEY="$BUILD_KEY" \
 	"$VOID_IMAGE" \
-	sh /bgos-build.sh
+	sh /atikos-build.sh

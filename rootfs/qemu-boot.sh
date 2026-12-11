@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# qemu-boot.sh — boot BGOS rootfs.img in QEMU (direct kernel boot).
+# qemu-boot.sh — boot atikOS rootfs.img in QEMU (direct kernel boot).
 #
 # Usage: ./rootfs/qemu-boot.sh
 # Login: root (no password)
@@ -9,7 +9,7 @@ set -eu
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$REPO_ROOT/kernel/version.sh"
-KVER="${KVER:-$BGOS_KERNEL_VERSION}"
+KVER="${KVER:-$ATIKOS_KERNEL_VERSION}"
 KIMG="$REPO_ROOT/build/linux-${KVER}/arch/x86/boot/bzImage"
 IMG="$REPO_ROOT/build/rootfs.img"
 

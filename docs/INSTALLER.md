@@ -1,8 +1,8 @@
-# BGOS operating system installer
+# atikOS operating system installer
 
 ## Installation model
 
-`bgos-install` installs a persistent BGOS system from the running Live ISO to
+`atikos-install` installs a persistent atikOS system from the running Live ISO to
 a selected internal, USB, or virtual disk. It copies the ISO's SquashFS rootfs offline;
 the installed system therefore has the same desktop package set as the ISO.
 Additional package selection is not offered in this offline flow.
@@ -16,14 +16,14 @@ The installer offers two target modes:
   on the same disk. The installer checks that the EFI partition has enough
   free space for the kernel and initramfs before formatting root.
   Only the selected root partition is formatted as Btrfs. The EFI partition is
-  preserved and receives BGOS files under `EFI/BGOS`; other partitions are
-  left unchanged. This mode adds a BGOS UEFI boot entry and does not install
+  preserved and receives atikOS files under `EFI/atikOS`; other partitions are
+  left unchanged. This mode adds a atikOS UEFI boot entry and does not install
   legacy BIOS boot code.
 
 For a dual-boot setup, the graphical installer can open **GNOME Disks** from
 the target-mode screen. Create or resize partitions there, close the editor,
-and select the resulting EFI and BGOS partitions. GNOME Disks applies its own
-operations before the BGOS installation confirmation. Available resize
+and select the resulting EFI and atikOS partitions. GNOME Disks applies its own
+operations before the atikOS installation confirmation. Available resize
 operations depend on the filesystem and the tools installed in Live.
 
 Both target modes offer optional **LUKS2** encryption for the Btrfs system
@@ -45,11 +45,11 @@ the final confirmation), and asks the user to confirm the root partition path.
 
 Before it offers a target disk, it checks that the Live ISO contains the
 SquashFS, kernel, initramfs, and both Limine boot files. Installation errors
-are recorded in a root-only `/run/bgos-install.*/install.log` shown by the
+are recorded in a root-only `/run/atikos-install.*/install.log` shown by the
 installer. Unexpected failures also display the current install stage.
 
 The Waybar button and `Mod+Shift+I` open the graphical installer.
-Run `sudo /usr/local/sbin/bgos-install` for the terminal interface.
+Run `sudo /usr/local/sbin/atikos-install` for the terminal interface.
 Both interfaces use the same disk checks, confirmation screens and
 installation code. The graphical dialogs run as the Live user. Only the
 installation process runs as root.
@@ -64,7 +64,7 @@ Build the ISO, then start QEMU:
 ```
 
 QEMU creates and keeps a 16 GiB virtual USB target at
-`build/qemu-install-target.qcow2`. Run `sudo /usr/local/sbin/bgos-install`
+`build/qemu-install-target.qcow2`. Run `sudo /usr/local/sbin/atikos-install`
 inside the guest. The target image persists between QEMU runs. In this default
 setup the guest's `/dev/sda` is this virtual image; installing there does not
 write to a physical USB drive attached to the host.
@@ -76,20 +76,20 @@ Live ISO at `/live/source`, so the installer correctly refuses to proceed.
 To boot the installation afterward:
 
 ```sh
-BGOS_BOOT_TARGET=1 ./qemu.sh
+ATIKOS_BOOT_TARGET=1 ./qemu.sh
 ```
 
 For a UEFI boot check, pass an OVMF firmware image:
 
 ```sh
-BGOS_BOOT_TARGET=1 BGOS_QEMU_OVMF=/usr/share/OVMF/OVMF_CODE.fd ./qemu.sh
+ATIKOS_BOOT_TARGET=1 ATIKOS_QEMU_OVMF=/usr/share/OVMF/OVMF_CODE.fd ./qemu.sh
 ```
 
 To use a physical USB device instead of the virtual target, unmount it on the
 host, give QEMU read/write access to its whole-device path, and run:
 
 ```sh
-BGOS_INSTALL_TARGET=/dev/disk/by-id/usb-YOUR_DEVICE ./qemu.sh
+ATIKOS_INSTALL_TARGET=/dev/disk/by-id/usb-YOUR_DEVICE ./qemu.sh
 ```
 
 QEMU prints whether it attached a virtual image or a physical block device and
@@ -99,7 +99,7 @@ confirmation steps. Do not use a partition path.
 
 ## Boot path
 
-The ISO initramfs supports both `root=live:LABEL=BGOS_LIVE` (Live SquashFS
+The ISO initramfs supports both `root=live:LABEL=ATIKOS_LIVE` (Live SquashFS
 overlay) and `root=UUID=... rootfstype=btrfs rootflags=subvol=@` (installed
 system). The installed system boots the kernel and initramfs from its EFI
 partition and mounts its Btrfs root by UUID.
