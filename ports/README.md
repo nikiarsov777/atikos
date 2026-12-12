@@ -34,7 +34,7 @@ Run `sudo port ignite on nmap` to make the `nmap` command available for
 manual use. The port includes the command-line scanner and its data files.
 
 Pass the current desktop session's environment through sudo when starting
-Thunar, Zathura, MuPDF, imv, mpv, mako, Claws Mail, or Code - OSS.
+Thunar, Zathura, MuPDF, imv, mpv, mako, Claws Mail, Viber, or Code - OSS.
 
 ```sh
 sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XAUTHORITY \
@@ -49,6 +49,18 @@ files by drag and drop. When the image includes the mako port, activate it with
 built without that port use the Void mako package and Sway autostart.
 After reboot, if the saved session values are stale, run `port ignite off NAME`
 and activate the package again from the current desktop session.
+
+Viber Desktop is an optional proprietary x86-64 binary. To include it in
+`build-local`, install `dpkg-deb` on the host and download the vendor package
+into the sources directory before building.
+
+```sh
+curl -fL https://download.cdn.viber.com/cdn/desktop/Linux/viber.deb -o build/port-local/sources/viber-29.7.0.15.deb
+```
+
+The download URL tracks new releases. If the checksum fails, verify the
+new release and update the version and checksum in `build-local` together.
+Activate with `viber` in place of `thunar` above.
 
 The `vscode` port builds Code - OSS from Microsoft's open-source editor
 repository and uses the upstream Electron release. It ships the upstream

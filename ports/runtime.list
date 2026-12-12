@@ -94,3 +94,14 @@ wget
 
 # tmux
 libevent
+
+# Viber Desktop
+xcb-util-image
+xcb-util-keysyms
+xcb-util-cursor
+xcb-util-wm
+xcb-util-renderutil
+nss
+libXScrnSaver
+libXtst
+libxkbfile

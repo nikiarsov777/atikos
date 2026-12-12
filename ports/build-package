@@ -12,7 +12,7 @@ manual=false
 case "$alias" in
     lxc|qemu|tmux|nmap) terminal=false; manual=true ;;
     joe|mc|ncmpcpp|cmus|aerc|neomutt|meli|htop) terminal=true ;;
-    thunar|mupdf|imv|mpv|mako|claws-mail|nginx|lighttpd|h2o|vscode) terminal=false ;;
+    thunar|mupdf|imv|mpv|mako|claws-mail|nginx|lighttpd|h2o|vscode|viber) terminal=false ;;
     zathura)
         terminal=false
         plugin_source=$(cd "${4:?PDF plugin source directory required}" && pwd)
@@ -86,6 +86,16 @@ elif [ "$alias" = meli ]; then
         install -Dm644 "$manpage" "$package/share/man/man${manpage##*.}/${manpage##*/}"
     done
     install -Dm644 COPYING "$package/share/licenses/meli/COPYING"
+elif [ "$alias" = viber ]; then
+    [ -x opt/viber/Viber ]
+    mkdir -p "$package/bin" "$package/lib"
+    mv opt/viber "$package/lib/viber"
+    cat > "$package/bin/viber" <<EOF
+#!/bin/sh
+cd /port/$name/lib/viber || exit 1
+exec ./Viber "\$@"
+EOF
+    chmod 755 "$package/bin/viber"
 elif [ "$alias" = vscode ]; then
     # The upstream postinstall writes Git settings in the source checkout.
     rm -rf -- .git

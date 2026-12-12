@@ -44,6 +44,8 @@ docker run --rm --privileged \
         xbps-install -Sy -R "$VOID_REPO" -r /rootfs \
             base-minimal \
             base-devel bash git python3 nodejs xz lzip \
+            xcb-util-image xcb-util-keysyms xcb-util-cursor xcb-util-wm \
+            xcb-util-renderutil nss libXScrnSaver libXtst libva \
             cmake ninja meson pkgconf autoconf automake libtool \
             glib-devel gtk+3-devel gtk4-devel libxkbfile-devel libsecret-devel \
             libxml2-devel mit-krb5-devel ncurses-devel openssl-devel zlib-devel \
