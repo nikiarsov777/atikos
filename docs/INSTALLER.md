@@ -13,14 +13,18 @@ The installer offers two target modes:
   System Partition, and a Btrfs root partition. The entire disk is erased.
   The installer clears the new BIOS boot partition so leftover filesystem
   signatures cannot prevent Limine from installing its boot code.
-- **Existing partitions:** for UEFI systems, choose an existing FAT32 EFI
+- **Existing partitions:** choose an existing FAT32 EFI
   System Partition of at least 100 MiB and a root partition of at least 8 GiB
   on the same disk. The installer checks that the EFI partition has enough
   free space for the kernel and initramfs before formatting root.
   Only the selected root partition is formatted as Btrfs. The EFI partition is
-  preserved and receives atikOS files under `EFI/atikOS`; other partitions are
-  left unchanged. This mode adds a atikOS UEFI boot entry and does not install
-  legacy BIOS boot code.
+  preserved and receives atikOS files under `EFI/atikOS`.
+  - A UEFI live session registers atikOS with efibootmgr.
+  - A legacy live session automatically uses BIOS/GPT and leaves
+    `EFI/BOOT` untouched. BIOS requires a single
+    unformatted BIOS Boot partition of at least 1 MiB on the same disk.
+    Limine replaces the MBR boot code and BIOS Boot partition contents
+    and stores its files in `/limine` on the EFI partition.
 
 For a dual-boot setup, the graphical installer can open **GNOME Disks** from
 the target-mode screen. Create or resize partitions there, close the editor,

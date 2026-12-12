@@ -85,6 +85,18 @@ die() {
     exit 1
 }
 
+# fail() показва грешка като msgbox и връща 1 — за recoverable грешки
+# в стъпки с user input. Callers трябва да хванат чрез `|| continue` вътре в loop.
+fail() {
+    log "RETRY: $INSTALL_STAGE: $1"
+    if dialog_available; then
+        dialog --title "Грешка — опитай отново" --msgbox "$1" 10 72 || true
+    else
+        printf '[atikos-install] RETRY: %s\n' "$1" >&2
+    fi
+    return 1
+}
+
 info() {
     log "$1"
     dialog --title "atikOS Installer $VERSION" --infobox "$1" 8 72 || true
@@ -161,7 +173,7 @@ step_welcome() {
     dialog --title "atikOS Installer $VERSION" --msgbox \
 "Инсталаторът ще копира atikOS от това Live ISO върху избран диск.
 
-Можеш да изтриеш целия диск или да избереш съществуващи EFI и root дялове. При втория режим EFI дялът се запазва, избраният root дял се форматира, а останалите дялове не се променят.
+Можеш да изтриеш целия диск или да избереш съществуващи EFI и root дялове. При втория режим EFI дялът се запазва, избраният root дял се форматира, а при BIOS се заменя кодът в MBR и BIOS Boot дяла.
 
 Увери се, че подаваш към QEMU правилния диск или първо тествай с виртуалния USB диск.
 
@@ -201,33 +213,48 @@ step_timezone() {
 }
 
 step_account() {
-    HOSTNAME=$(dialog --title "Име на системата" --inputbox \
-        "Име на компютъра (hostname):" 10 64 "atikos" 3>&1 1>&2 2>&3) || exit 0
-    case "$HOSTNAME" in
-        ''|*[!a-zA-Z0-9-]*|-*|*-)
-            die "Невалиден hostname. Използвай букви, цифри и тире; без тире в началото или края."
-            ;;
-    esac
+    while :; do
+        HOSTNAME=$(dialog --title "Име на системата" --inputbox \
+            "Име на компютъра (hostname):" 10 64 "atikos" 3>&1 1>&2 2>&3) || exit 0
+        case "$HOSTNAME" in
+            ''|*[!a-zA-Z0-9-]*|-*|*-)
+                fail "Невалиден hostname. Използвай букви, цифри и тире; без тире в началото или края." || continue
+                ;;
+        esac
+        break
+    done
 
-    USERNAME=$(dialog --title "Потребител" --inputbox \
-        "Потребителско име:" 10 64 "atikos" 3>&1 1>&2 2>&3) || exit 0
-    case "$USERNAME" in
-        root) die "Името root е запазено за системния акаунт." ;;
-        ''|[!a-z_]*|*[!a-zA-Z0-9_-]*)
-            die "Невалидно потребителско име. Започни с малка буква или долна черта; използвай само малки букви, цифри, _ и -."
-            ;;
-    esac
+    while :; do
+        USERNAME=$(dialog --title "Потребител" --inputbox \
+            "Потребителско име:" 10 64 "atikos" 3>&1 1>&2 2>&3) || exit 0
+        case "$USERNAME" in
+            root) fail "Името root е запазено за системния акаунт." || continue ;;
+            ''|[!a-z_]*|*[!a-zA-Z0-9_-]*)
+                fail "Невалидно потребителско име. Започни с малка буква или долна черта; използвай само малки букви, цифри, _ и -." || continue
+                ;;
+        esac
+        break
+    done
 
-    PASSWORD=$(dialog --title "Парола" --passwordbox \
-        "Задай парола за $USERNAME (минимум 8 знака):" 10 68 3>&1 1>&2 2>&3) || exit 0
-    PASSWORD_CONFIRM=$(dialog --title "Потвърди паролата" --passwordbox \
-        "Въведи паролата отново:" 10 68 3>&1 1>&2 2>&3) || exit 0
-    [ "${#PASSWORD}" -ge 8 ] || die "Паролата трябва да съдържа поне 8 знака."
-    case "$PASSWORD" in
-        *:*|*'\n'*) die "Паролата не може да съдържа двоеточие или нов ред." ;;
-    esac
-    [ "$PASSWORD" = "$PASSWORD_CONFIRM" ] || die "Паролите не съвпадат."
-    unset PASSWORD_CONFIRM
+    while :; do
+        PASSWORD=$(dialog --title "Парола" --passwordbox \
+            "Задай парола за $USERNAME (минимум 8 знака):" 10 68 3>&1 1>&2 2>&3) || exit 0
+        PASSWORD_CONFIRM=$(dialog --title "Потвърди паролата" --passwordbox \
+            "Въведи паролата отново:" 10 68 3>&1 1>&2 2>&3) || exit 0
+        if [ "${#PASSWORD}" -lt 8 ]; then
+            fail "Паролата трябва да съдържа поне 8 знака." || continue
+        fi
+        case "$PASSWORD" in
+            *:*|*'\n'*)
+                fail "Паролата не може да съдържа двоеточие или нов ред." || continue
+                ;;
+        esac
+        if [ "$PASSWORD" != "$PASSWORD_CONFIRM" ]; then
+            fail "Паролите не съвпадат." || continue
+        fi
+        unset PASSWORD_CONFIRM
+        break
+    done
 }
 
 disk_has_mounts() {
@@ -236,49 +263,114 @@ disk_has_mounts() {
 }
 
 step_disk() {
-    candidates="$(lsblk -dpno NAME,TYPE 2>/dev/null | awk '$2 == "disk" { print $1 }')"
-    set --
-    for device in $candidates; do
-        [ -b "$device" ] || continue
-        bytes=$(blockdev --getsize64 "$device" 2>/dev/null || echo 0)
-        [ "$bytes" -ge 8589934592 ] 2>/dev/null || continue
-        [ "$(blockdev --getro "$device" 2>/dev/null || echo 1)" = 0 ] || continue
-        disk_has_mounts "$device" && continue
-        description=$(lsblk -dn -o MODEL,SIZE,TRAN,SERIAL "$device" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
-        [ -n "$description" ] || description="USB / virtual disk"
-        set -- "$@" "$device" "$description"
-    done
+    while :; do
+        candidates="$(lsblk -dpno NAME,TYPE 2>/dev/null | awk '$2 == "disk" { print $1 }')"
+        set --
+        for device in $candidates; do
+            [ -b "$device" ] || continue
+            bytes=$(blockdev --getsize64 "$device" 2>/dev/null || echo 0)
+            [ "$bytes" -ge 8589934592 ] 2>/dev/null || continue
+            [ "$(blockdev --getro "$device" 2>/dev/null || echo 1)" = 0 ] || continue
+            disk_has_mounts "$device" && continue
+            description=$(lsblk -dn -o MODEL,SIZE,TRAN,SERIAL "$device" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+            [ -n "$description" ] || description="USB / virtual disk"
+            set -- "$@" "$device" "$description"
+        done
 
-    [ "$#" -gt 0 ] || die "Не намерих свободен диск с поне 8 GiB. Провери USB passthrough към QEMU."
-    DISK=$(dialog --title "Избор на целевия диск" --menu \
-        "Избери целия диск за автоматично разделяне. Дискове с монтирани дялове са скрити:" \
-        18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
+        if [ "$#" -eq 0 ]; then
+            fail "Не намерих свободен диск с поне 8 GiB. Провери USB passthrough към QEMU и опитай отново." || return 1
+        fi
+        DISK=$(dialog --title "Избор на целевия диск" --menu \
+            "Избери целия диск за автоматично разделяне. Дискове с монтирани дялове са скрити:" \
+            18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
 
-    DISK_SIZE=$(blockdev --getsize64 "$DISK")
-    DISK_SERIAL=$(lsblk -dn -o SERIAL "$DISK" | sed 's/[[:space:]]//g')
-    disk_has_mounts "$DISK" && die "Дискът $DISK има монтирани дялове и не може да бъде избран."
-    details=$(lsblk -dn -o NAME,MODEL,SIZE,TRAN,SERIAL "$DISK" | sed 's/[[:space:]][[:space:]]*/ /g')
-    dialog --title "ПРЕДУПРЕЖДЕНИЕ — ДАННИТЕ ЩЕ БЪДАТ ИЗТРИТИ" --yesno \
+        DISK_SIZE=$(blockdev --getsize64 "$DISK")
+        DISK_SERIAL=$(lsblk -dn -o SERIAL "$DISK" | sed 's/[[:space:]]//g')
+        if disk_has_mounts "$DISK"; then
+            fail "Дискът $DISK има монтирани дялове и не може да бъде избран." || continue
+        fi
+        details=$(lsblk -dn -o NAME,MODEL,SIZE,TRAN,SERIAL "$DISK" | sed 's/[[:space:]][[:space:]]*/ /g')
+        dialog --title "ПРЕДУПРЕЖДЕНИЕ — ДАННИТЕ ЩЕ БЪДАТ ИЗТРИТИ" --yesno \
 "ЦЕЛЕВИ ДИСК: $DISK
 $details
 
 Ще бъдат изтрити всички дялове и данни на този диск.
-Въведи точно $DISK на следващия екран, за да потвърдиш." 14 76 || exit 0
+Въведи точно $DISK на следващия екран, за да потвърдиш." 14 76 || continue
 
-confirmation=$(dialog --title "Потвърди изтриването" --inputbox \
-    "Въведи пътя на целия диск точно както е показан: $DISK" \
-    10 76 3>&1 1>&2 2>&3) || exit 0
-    [ "$confirmation" = "$DISK" ] || die "Потвърждението не съвпада. Дискът не е променен."
+        confirmation=$(dialog --title "Потвърди изтриването" --inputbox \
+            "Въведи пътя на целия диск точно както е показан: $DISK" \
+            10 76 3>&1 1>&2 2>&3) || continue
+        if [ "$confirmation" != "$DISK" ]; then
+            fail "Потвърждението не съвпада. Дискът не е променен." || continue
+        fi
+        break
+    done
+}
+
+ensure_bios_boot_partition() {
+    # On success exports BIOS_PARTITION/BIOS_PARTNUM/BIOS_PARTUUID.
+    # Returns 1 if no partition exists AND no suitable free space to create one.
+    BIOS_PARTITION=$(lsblk -rpn -o NAME,PARTTYPE "$DISK" |
+        awk 'tolower($2) == "21686148-6449-6e6f-744e-656564454649" {print $1; exit}')
+    if [ -z "$BIOS_PARTITION" ]; then
+        # sfdisk --list-free prints a table with columns: Start End Sectors Size.
+        free_start=$(sfdisk --list-free "$DISK" 2>/dev/null |
+            awk '/^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+[0-9]+/ {
+                if ($3 >= 2048) { print $1; exit }
+            }')
+        if [ -z "$free_start" ]; then
+            return 1
+        fi
+        dialog --title "BIOS Boot дял" --yesno \
+"За BIOS зареждане на atikOS е нужен малък (1 MiB) GPT BIOS Boot дял на $DISK, който сега липсва.
+Открих свободно място — да създам ли автоматично дяла? Съществуващите дялове няма да бъдат променени." \
+            12 72 || return 1
+        info "Създавам 1 MiB BIOS Boot дял на $DISK…"
+        printf 'start=%s, size=2048, type=21686148-6449-6E6F-744E-656564454649\n' "$free_start" |
+            sfdisk --append "$DISK" >>"$LOG" 2>&1 || return 1
+        command -v udevadm >/dev/null 2>&1 && udevadm settle || true
+        sleep 1
+        BIOS_PARTITION=$(lsblk -rpn -o NAME,PARTTYPE "$DISK" |
+            awk 'tolower($2) == "21686148-6449-6e6f-744e-656564454649" {print $1; exit}')
+        [ -b "$BIOS_PARTITION" ] || return 1
+    fi
+    BIOS_PARTUUID=$(blkid -s PARTUUID -o value "$BIOS_PARTITION")
+    BIOS_PARTNUM=$(lsblk -dnro PARTN "$BIOS_PARTITION")
+    [ -n "$BIOS_PARTUUID" ] && [ -n "$BIOS_PARTNUM" ] || return 1
+    [ "$(blockdev --getsize64 "$BIOS_PARTITION")" -ge 1048576 ] || return 1
+    [ -z "$(lsblk -dnro FSTYPE "$BIOS_PARTITION")" ] || return 1
+    return 0
+}
+
+run_cfdisk_editor() {
+    set --
+    for device in $(lsblk -dpno NAME,TYPE 2>/dev/null | awk '$2 == "disk" { print $1 }'); do
+        [ -b "$device" ] || continue
+        description=$(lsblk -dn -o MODEL,SIZE,TRAN "$device" |
+            sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+        [ -n "$description" ] || description="disk"
+        set -- "$@" "$device" "$description"
+    done
+    [ "$#" -gt 0 ] || return 0
+    target=$(dialog --title "cfdisk — ръчно редактиране" --menu \
+        "Избери диск за редактиране с cfdisk. Инсталаторът ще продължи след изход." \
+        16 72 6 "$@" 3>&1 1>&2 2>&3) || return 0
+    clear 2>/dev/null || true
+    cfdisk "$target" || true
+    command -v udevadm >/dev/null 2>&1 && udevadm settle || true
+    sleep 1
 }
 
 step_existing_partitions() {
-    [ -d /sys/firmware/efi ] ||
-        die "Инсталация върху съществуващи дялове изисква стартиране на Live USB в UEFI режим."
-    command -v efibootmgr >/dev/null 2>&1 ||
-        die "Липсва efibootmgr; не мога да добавя atikOS към UEFI boot менюто."
+    BOOT_MODE=uefi
+    if [ ! -d /sys/firmware/efi ]; then
+        BOOT_MODE=bios
+    elif ! command -v efibootmgr >/dev/null 2>&1; then
+        fail "Липсва efibootmgr за добавяне на atikOS към UEFI менюто. Инсталирай го с 'xbps-install efibootmgr' и опитай отново." || return 1
+    fi
 
     live_device=$(findmnt -rn -o SOURCE --target "$LIVE_SOURCE" 2>/dev/null | sed 's/\[.*$//')
-    [ -b "$live_device" ] || die "Не успях да установя Live ISO устройството."
+    [ -b "$live_device" ] || { fail "Не успях да установя Live ISO устройството."; return 1; }
     live_parent=$(lsblk -dnro PKNAME "$live_device" 2>/dev/null)
     if [ -n "$live_parent" ]; then
         LIVE_DISK="/dev/$live_parent"
@@ -286,63 +378,106 @@ step_existing_partitions() {
         LIVE_DISK=$live_device
     fi
 
-    set --
-    candidates=$(lsblk -rpn -o NAME,TYPE 2>/dev/null | awk '$2 == "part" { print $1 }')
-    for device in $candidates; do
-        [ -b "$device" ] || continue
-        [ "/dev/$(lsblk -dnro PKNAME "$device" 2>/dev/null)" != "$LIVE_DISK" ] || continue
-        [ "$(lsblk -dnro PARTTYPE "$device" 2>/dev/null | tr '[:upper:]' '[:lower:]')" = \
-          "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ] || continue
-        [ "$(lsblk -dnro FSTYPE "$device" 2>/dev/null)" = vfat ] || continue
-        [ "$(blockdev --getsize64 "$device" 2>/dev/null || echo 0)" -ge 104857600 ] || continue
-        description=$(lsblk -dnro SIZE,PARTLABEL "$device" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
-        mounts=$(lsblk -nrpo MOUNTPOINTS "$device" | sed '/^[[:space:]]*$/d' | tr '\n' ',')
-        [ -z "$mounts" ] || description="$description — монтиран: $mounts (ще бъде демонтиран)"
-        set -- "$@" "$device" "EFI — $description"
+    # Главен retry loop за избор на EFI дял.
+    while :; do
+        set --
+        candidates=$(lsblk -rpn -o NAME,TYPE 2>/dev/null | awk '$2 == "part" { print $1 }')
+        for device in $candidates; do
+            [ -b "$device" ] || continue
+            [ "/dev/$(lsblk -dnro PKNAME "$device" 2>/dev/null)" != "$LIVE_DISK" ] || continue
+            [ "$(lsblk -dnro PARTTYPE "$device" 2>/dev/null | tr '[:upper:]' '[:lower:]')" = \
+              "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ] || continue
+            [ "$(lsblk -dnro FSTYPE "$device" 2>/dev/null)" = vfat ] || continue
+            [ "$(blockdev --getsize64 "$device" 2>/dev/null || echo 0)" -ge 104857600 ] || continue
+            description=$(lsblk -dnro SIZE,PARTLABEL "$device" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+            mounts=$(lsblk -nrpo MOUNTPOINTS "$device" | sed '/^[[:space:]]*$/d' | tr '\n' ',')
+            [ -z "$mounts" ] || description="$description — монтиран: $mounts (ще бъде демонтиран)"
+            set -- "$@" "$device" "EFI — $description"
+        done
+        if [ "$#" -eq 0 ]; then
+            fail "Не намерих EFI дял (FAT32, поне 100 MiB). Създай такъв с disk editor и опитай отново." || return 1
+        fi
+
+        EFI_PARTITION=$(dialog --title "Избор на EFI дял" --menu \
+            "Избери съществуващ EFI System Partition (FAT32). Той няма да бъде форматиран; atikOS ще добави свои файлове." \
+            18 78 8 "$@" 3>&1 1>&2 2>&3) || return 1
+        EFI_SIZE=$(blockdev --getsize64 "$EFI_PARTITION")
+        EFI_PARTUUID=$(blkid -s PARTUUID -o value "$EFI_PARTITION")
+        parent=$(lsblk -dnro PKNAME "$EFI_PARTITION")
+        if [ -z "$parent" ]; then
+            fail "Не успях да установя диска на $EFI_PARTITION." || continue
+        fi
+        DISK="/dev/$parent"
+        DISK_SIZE=$(blockdev --getsize64 "$DISK")
+        DISK_SERIAL=$(lsblk -dn -o SERIAL "$DISK" | sed 's/[[:space:]]//g')
+        EFI_PARTNUM=$(lsblk -dnro PARTN "$EFI_PARTITION")
+        if [ -z "$EFI_PARTNUM" ]; then
+            fail "Не успях да прочета номера на EFI дяла." || continue
+        fi
+
+        BIOS_PARTITION=""
+        BIOS_PARTNUM=""
+        BIOS_PARTUUID=""
+        DISK_LABEL=$(blkid -s PTTYPE -o value "$DISK" 2>/dev/null)
+        bios_ok=1
+        if [ "$BOOT_MODE" = bios ]; then
+            case "$DISK_LABEL" in
+                gpt)
+                    if ! ensure_bios_boot_partition; then
+                        fail "На $DISK няма BIOS Boot дял и не мога да създам такъв (няма 1 MiB свободно място). Освободи място с disk editor или избери 'Изтрий целия диск'." || bios_ok=0
+                    fi
+                    ;;
+                dos|msdos)
+                    # MBR: Limine се embed-ва в gap-а след MBR, не е нужен BIOS Boot дял.
+                    :
+                    ;;
+                '')
+                    fail "Не успях да разпозная типа partition table на $DISK." || bios_ok=0
+                    ;;
+                *)
+                    fail "Непознат partition table тип ($DISK_LABEL) на $DISK. BIOS boot изисква GPT с BIOS Boot дял или MBR." || bios_ok=0
+                    ;;
+            esac
+        fi
+        [ "$bios_ok" = 1 ] || continue
+
+        # Избор на root дял.
+        set --
+        candidates=$(lsblk -rpn -o NAME,TYPE 2>/dev/null | awk '$2 == "part" { print $1 }')
+        for device in $candidates; do
+            [ -b "$device" ] || continue
+            [ "$device" != "$EFI_PARTITION" ] || continue
+            [ "$device" != "${BIOS_PARTITION:-}" ] || continue
+            [ "$(lsblk -dnro PKNAME "$device" 2>/dev/null)" = "$parent" ] || continue
+            [ "$(lsblk -dnro PARTTYPE "$device" 2>/dev/null | tr '[:upper:]' '[:lower:]')" != \
+              "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ] || continue
+            [ "$(blockdev --getsize64 "$device" 2>/dev/null || echo 0)" -ge 8589934592 ] || continue
+            description=$(lsblk -dnro SIZE,FSTYPE,PARTLABEL "$device" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+            [ -n "$description" ] || description="неформатиран дял"
+            mounts=$(lsblk -nrpo MOUNTPOINTS "$device" | sed '/^[[:space:]]*$/d' | tr '\n' ',')
+            [ -z "$mounts" ] || description="$description — монтиран: $mounts (ще бъде демонтиран)"
+            set -- "$@" "$device" "$description — ще бъде форматиран като Btrfs"
+        done
+        if [ "$#" -eq 0 ]; then
+            fail "На същия диск няма дял с размер поне 8 GiB за atikOS." || continue
+        fi
+
+        ROOT_PARTITION=$(dialog --title "Избор на root дял" --menu \
+            "Избери дял за atikOS. Само той ще бъде форматиран; останалите дялове ще останат непокътнати." \
+            18 78 8 "$@" 3>&1 1>&2 2>&3) || continue
+        ROOT_SIZE=$(blockdev --getsize64 "$ROOT_PARTITION")
+        ROOT_PARTUUID=$(blkid -s PARTUUID -o value "$ROOT_PARTITION")
+        if [ -z "$EFI_PARTUUID" ] || [ -z "$ROOT_PARTUUID" ]; then
+            fail "Избраните дялове трябва да имат GPT partition UUID." || continue
+        fi
+        confirmation=$(dialog --title "Потвърди форматирането" --inputbox \
+            "Ще форматирам $ROOT_PARTITION като Btrfs. EFI дялът $EFI_PARTITION няма да бъде форматиран. Въведи точно $ROOT_PARTITION, за да продължиш:" \
+            12 78 3>&1 1>&2 2>&3) || continue
+        if [ "$confirmation" != "$ROOT_PARTITION" ]; then
+            fail "Потвърждението не съвпада. Дяловете не са променени." || continue
+        fi
+        break
     done
-    [ "$#" -gt 0 ] || die "Не намерих EFI дял (FAT32, поне 100 MiB)."
-
-    EFI_PARTITION=$(dialog --title "Избор на EFI дял" --menu \
-        "Избери съществуващ EFI System Partition (FAT32). Той няма да бъде форматиран; atikOS ще добави свои файлове." \
-        18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
-    EFI_SIZE=$(blockdev --getsize64 "$EFI_PARTITION")
-    EFI_PARTUUID=$(blkid -s PARTUUID -o value "$EFI_PARTITION")
-    parent=$(lsblk -dnro PKNAME "$EFI_PARTITION")
-    [ -n "$parent" ] || die "Не успях да установя диска на $EFI_PARTITION."
-    DISK="/dev/$parent"
-    DISK_SIZE=$(blockdev --getsize64 "$DISK")
-    DISK_SERIAL=$(lsblk -dn -o SERIAL "$DISK" | sed 's/[[:space:]]//g')
-    EFI_PARTNUM=$(lsblk -dnro PARTN "$EFI_PARTITION")
-    [ -n "$EFI_PARTNUM" ] || die "Не успях да прочета номера на EFI дяла."
-
-    set --
-    candidates=$(lsblk -rpn -o NAME,TYPE 2>/dev/null | awk '$2 == "part" { print $1 }')
-    for device in $candidates; do
-        [ -b "$device" ] || continue
-        [ "$device" != "$EFI_PARTITION" ] || continue
-        [ "$(lsblk -dnro PKNAME "$device" 2>/dev/null)" = "$parent" ] || continue
-        [ "$(lsblk -dnro PARTTYPE "$device" 2>/dev/null | tr '[:upper:]' '[:lower:]')" != \
-          "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ] || continue
-        [ "$(blockdev --getsize64 "$device" 2>/dev/null || echo 0)" -ge 8589934592 ] || continue
-        description=$(lsblk -dnro SIZE,FSTYPE,PARTLABEL "$device" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
-        [ -n "$description" ] || description="неформатиран дял"
-        mounts=$(lsblk -nrpo MOUNTPOINTS "$device" | sed '/^[[:space:]]*$/d' | tr '\n' ',')
-        [ -z "$mounts" ] || description="$description — монтиран: $mounts (ще бъде демонтиран)"
-        set -- "$@" "$device" "$description — ще бъде форматиран като Btrfs"
-    done
-    [ "$#" -gt 0 ] || die "На същия диск няма дял с размер поне 8 GiB за atikOS."
-
-    ROOT_PARTITION=$(dialog --title "Избор на root дял" --menu \
-        "Избери дял за atikOS. Само той ще бъде форматиран; останалите дялове ще останат непокътнати." \
-        18 78 8 "$@" 3>&1 1>&2 2>&3) || exit 0
-    ROOT_SIZE=$(blockdev --getsize64 "$ROOT_PARTITION")
-    ROOT_PARTUUID=$(blkid -s PARTUUID -o value "$ROOT_PARTITION")
-    [ -n "$EFI_PARTUUID" ] && [ -n "$ROOT_PARTUUID" ] ||
-        die "Избраните дялове трябва да имат GPT partition UUID."
-    confirmation=$(dialog --title "Потвърди форматирането" --inputbox \
-        "Ще форматирам $ROOT_PARTITION като Btrfs. EFI дялът $EFI_PARTITION няма да бъде форматиран. Въведи точно $ROOT_PARTITION, за да продължиш:" \
-        12 78 3>&1 1>&2 2>&3) || exit 0
-    [ "$confirmation" = "$ROOT_PARTITION" ] || die "Потвърждението не съвпада. Дяловете не са променени."
 }
 
 step_target() {
@@ -351,17 +486,26 @@ step_target() {
             existing-partitions "Избери EFI и root дялове ръчно"
         if [ "$GUI_WORKER" -eq 1 ] && command -v gnome-disks >/dev/null 2>&1; then
             set -- "$@" disk-editor "Отвори графичния редактор за създаване или преоразмеряване"
+        elif [ "$GUI_WORKER" -eq 0 ] && command -v cfdisk >/dev/null 2>&1; then
+            set -- "$@" disk-editor "Отвори cfdisk за ръчно редактиране на дялове"
         fi
         ask_menu "Режим на инсталация" "Избери как да използваш диска:" 14 78 4 "$@"
-        [ "$RESULT" = disk-editor ] || break
-        dialog --title "Управление на дялове" --disk-editor \
-            "Затвори GNOME Disks след приключване и избери подготвените дялове." 10 76 || true
+        if [ "$RESULT" = disk-editor ]; then
+            if [ "$GUI_WORKER" -eq 1 ]; then
+                dialog --title "Управление на дялове" --disk-editor \
+                    "Затвори GNOME Disks след приключване и избери подготвените дялове." 10 76 || true
+            else
+                run_cfdisk_editor
+            fi
+            continue
+        fi
+        break
     done
     INSTALL_MODE=$RESULT
     case "$INSTALL_MODE" in
-        whole-disk) step_disk ;;
-        existing-partitions) step_existing_partitions ;;
-        *) die "Невалиден режим на инсталация." ;;
+        whole-disk) step_disk || return 1 ;;
+        existing-partitions) step_existing_partitions || return 1 ;;
+        *) fail "Невалиден режим на инсталация." || return 1 ;;
     esac
 }
 
@@ -371,26 +515,34 @@ step_encryption() {
         plain "Стандартна инсталация" \
         luks "LUKS2 — парола при всяко стартиране"
     [ "$RESULT" = luks ] || return 0
-    command -v cryptsetup >/dev/null 2>&1 || die "Липсва cryptsetup в Live системата."
-
-    LUKS_PASSWORD=$(dialog --title "Парола за диска" --passwordbox \
-        "Използвай поне 12 ASCII знака. При стартиране клавиатурата е с US подредба." \
-        11 76 3>&1 1>&2 2>&3) || exit 0
-    [ "${#LUKS_PASSWORD}" -ge 12 ] || die "Паролата за диска е твърде кратка."
-    if ! printf '%s\n' "$LUKS_PASSWORD" | LC_ALL=C grep -Eq '^[ -~]{12,128}$'; then
-        die "Паролата за диска трябва да съдържа между 12 и 128 печатни ASCII знака."
+    if ! command -v cryptsetup >/dev/null 2>&1; then
+        fail "Липсва cryptsetup в Live системата." || return 1
     fi
-    encryption_confirm=$(dialog --title "Потвърди паролата за диска" --passwordbox \
-        "Въведи отново паролата за отключване на диска." \
-        10 76 3>&1 1>&2 2>&3) || exit 0
-    [ "$LUKS_PASSWORD" = "$encryption_confirm" ] ||
-        die "Паролите за отключване на диска не съвпадат."
-    unset encryption_confirm
+
+    while :; do
+        LUKS_PASSWORD=$(dialog --title "Парола за диска" --passwordbox \
+            "Използвай поне 12 ASCII знака. При стартиране клавиатурата е с US подредба." \
+            11 76 3>&1 1>&2 2>&3) || return 1
+        if [ "${#LUKS_PASSWORD}" -lt 12 ]; then
+            fail "Паролата за диска е твърде кратка (минимум 12 знака)." || continue
+        fi
+        if ! printf '%s\n' "$LUKS_PASSWORD" | LC_ALL=C grep -Eq '^[ -~]{12,128}$'; then
+            fail "Паролата за диска трябва да съдържа между 12 и 128 печатни ASCII знака." || continue
+        fi
+        encryption_confirm=$(dialog --title "Потвърди паролата за диска" --passwordbox \
+            "Въведи отново паролата за отключване на диска." \
+            10 76 3>&1 1>&2 2>&3) || continue
+        if [ "$LUKS_PASSWORD" != "$encryption_confirm" ]; then
+            fail "Паролите за отключване на диска не съвпадат." || continue
+        fi
+        unset encryption_confirm
+        break
+    done
 
     LUKS_NAME="atikos-root"
     if cryptsetup status "$LUKS_NAME" >/dev/null 2>&1; then
         LUKS_NAME=""
-        die "Вече има отворено криптирано устройство atikos-root."
+        fail "Вече има отворено криптирано устройство atikos-root. Затвори го с 'cryptsetup close atikos-root' и опитай отново." || return 1
     fi
 }
 
@@ -601,6 +753,19 @@ EOF
         efi_check="$TOP/efi-space-check"
         mkdir -p "$efi_check"
         mount_install "$efi_check" -o ro "$p2"
+        if [ "$BOOT_MODE" = bios ] && [ -n "$BIOS_PARTITION" ]; then
+            [ "$(blkid -s PARTUUID -o value "$BIOS_PARTITION")" = "$BIOS_PARTUUID" ] &&
+                [ "$(lsblk -dnro PARTN "$BIOS_PARTITION")" = "$BIOS_PARTNUM" ] &&
+                [ "/dev/$(lsblk -dnro PKNAME "$BIOS_PARTITION")" = "$DISK" ] &&
+                [ -z "$(lsblk -dnro FSTYPE "$BIOS_PARTITION")" ] ||
+                die "BIOS Boot дялът е променен или съдържа файлова система."
+            disk_has_mounts "$BIOS_PARTITION" && die "BIOS Boot дялът е монтиран."
+        fi
+        if [ "$BOOT_MODE" = bios ]; then
+            for path in limine.conf boot/limine.conf limine/limine.conf boot/limine/limine.conf limine/limine-bios.sys; do
+                [ ! -e "$efi_check/$path" ] || die "ESP дялът вече съдържа Limine файл ($path) от друг OS. Избери UEFI инсталация (atikOS се инсталира изолирано в EFI/atikOS/) или изчисти ESP ръчно преди инсталация."
+            done
+        fi
         available_kb=$(df -Pk "$efi_check" | awk 'END { print $4 }')
         required_bytes=$(($(wc -c < "$LIVE_SOURCE/boot/vmlinuz") + \
             $(wc -c < "$LIVE_SOURCE/boot/install-initramfs") + 10485760))
@@ -747,6 +912,16 @@ EOF
         INSTALL_STAGE="инсталиране на Limine за BIOS/GPT"
         info "Записвам Limine за BIOS/GPT…"
         run_logged limine bios-install "$DISK"
+    elif [ "$BOOT_MODE" = bios ]; then
+        mkdir -p "$TARGET/boot/limine"
+        cp "$LIVE_SOURCE/boot/limine/limine-bios.sys" "$TARGET/boot/limine/"
+        cp "$config_path" "$TARGET/boot/limine/limine.conf"
+        INSTALL_STAGE="инсталиране на Limine за BIOS"
+        if [ -n "$BIOS_PARTNUM" ]; then
+            run_logged limine bios-install "$DISK" "$BIOS_PARTNUM"
+        else
+            run_logged limine bios-install "$DISK"
+        fi
     else
         run_logged efibootmgr -c -d "$DISK" -p "$EFI_PARTNUM" \
             -L atikOS -l '\EFI\atikOS\BOOTX64.EFI'
@@ -813,7 +988,16 @@ step_summary() {
     else
         target_summary="EFI: $EFI_PARTITION (ще бъде запазен)
 Root: $ROOT_PARTITION (ще бъде форматиран като Btrfs)
-Другите дялове на $DISK няма да бъдат променени."
+$(case "$BOOT_MODE" in
+    bios)
+        if [ -n "${BIOS_PARTITION:-}" ]; then
+            echo "BIOS/GPT: Limine ще замени зареждащия код в MBR на $DISK и в $BIOS_PARTITION."
+        else
+            echo "BIOS/MBR: Limine ще замени зареждащия код в MBR на $DISK."
+        fi
+        ;;
+    uefi) echo "Ще добавя atikOS в менюто на UEFI." ;;
+esac)"
     fi
     if [ -n "$LUKS_NAME" ]; then
         encryption_summary="Системният дял ще бъде криптиран с LUKS2."
@@ -876,10 +1060,12 @@ main() {
     INSTALL_STAGE="избор на часова зона"
     step_timezone
     INSTALL_STAGE="настройка на потребител"
-    step_account
+    until step_account; do :; done
     INSTALL_STAGE="избор на режим и целеви дялове"
-    step_target
-    step_encryption
+    until step_target; do :; done
+    INSTALL_STAGE="криптиране"
+    until step_encryption; do :; done
+    INSTALL_STAGE="потвърждение"
     step_summary
     INSTALL_STAGE="инсталиране върху $DISK"
     install_system

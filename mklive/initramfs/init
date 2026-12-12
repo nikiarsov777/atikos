@@ -36,7 +36,15 @@ mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
 
+# Use ASCII until the console font is loaded. Keep installed boots unchanged.
+status() {
+    printf '[atikOS Live] %s\n' "$*" > /dev/console || true
+}
+
 log "atikOS live init starting"
+if [ "$(cmdline_get atikos.live)" = 1 ]; then
+    status "Loading drivers and detecting devices..."
+fi
 
 # ---------- 2. Kernel modules ----------
 if [ -d /lib/modules ]; then
@@ -169,9 +177,6 @@ esac
 [ -s /etc/atikos-live.sha256 ] || die "live image verification manifest missing"
 
 verify_live_source() {
-    # Quick-fail: skip devices that obviously aren't the live media so we
-    # don't spam sha256sum errors over random partitions (ESP, host disks).
-    [ -f /live-source/live/rootfs.squashfs ] || return 1
     cd /live-source || return 1
     while read -r expected path; do
         if ! actual=$(sha256sum "$path" 2>/dev/null); then
@@ -179,6 +184,29 @@ verify_live_source() {
         fi
         [ "${actual%% *}" = "$expected" ] || return 1
     done < /etc/atikos-live.sha256
+}
+
+verify_with_status() {
+    [ -f /live-source/live/rootfs.squashfs ] || return 1
+    (
+        seconds=0
+        while :; do
+            printf '\r[atikOS Live] Checking media integrity... %ds' "$seconds"
+            sleep 1
+            seconds=$((seconds + 1))
+        done
+    ) >/dev/console &
+    ticker=$!
+    result=0
+    (verify_live_source) || result=$?
+    kill "$ticker" 2>/dev/null || true
+    wait "$ticker" 2>/dev/null || true
+    if [ "$result" -eq 0 ]; then
+        printf '  OK\n' >/dev/console || true
+    else
+        printf '  FAILED\n' >/dev/console || true
+    fi
+    return "$result"
 }
 
 try_live_source() {
@@ -192,7 +220,7 @@ try_live_source() {
             return 1
         fi
     fi
-    if (verify_live_source); then
+    if verify_with_status; then
         log "verified atikOS live media on $1"
         SOURCE_DEV=$1
         return 0
@@ -210,6 +238,7 @@ SOURCE_DEV=""
 # checking label + scanning whole-disk and partition nodes each pass.
 scan_pass=0
 while [ "$scan_pass" -lt 15 ]; do
+    status "Looking for Live CD or USB... ($((scan_pass + 1))/15)"
     log "scan pass $((scan_pass + 1)) — block devices:"
     for d in /sys/block/*; do [ -e "$d" ] && log "  - ${d##*/}"; done
 
@@ -238,6 +267,7 @@ done
 [ -n "$SOURCE_DEV" ] || die "no verified atikOS live media found"
 
 # ---------- 5. Mount SquashFS ----------
+status "Preparing the live filesystem..."
 log "mounting squashfs (ro)"
 
 mount -t squashfs -o ro,loop \
@@ -281,6 +311,7 @@ mount --bind \
     /live-source \
     /newroot/live/source
 
+status "Starting system services and desktop..."
 # ---------- 10. Preserve pseudo-filesystems across switch_root ----------
 for fs in dev proc sys; do
     mkdir -p "/newroot/$fs"

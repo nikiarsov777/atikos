@@ -59,3 +59,12 @@ M5 in progress. Виж `docs/M5.md`.
 The Live initramfs embeds SHA-256 digests for the SquashFS and the files
 copied to disk by the installer. It checks them before using a candidate
 device. This check relies on the authenticity of the booted initramfs.
+
+## Статус при стартиране
+
+Limine показва зареждането на ядрото и initramfs. При стандартно Live
+стартиране конзолата показва откриването на устройства, опитите за намиране
+на носителя, проверката на SHA-256, подготовката на файловата система и
+старта на услугите. Броячът показва изминали секунди от началото на
+проверката. Ранните съобщения са на английски за съвместимост с конзоли
+без кирилица. За тест на проверката изпълнете `sh mklive/test-status.sh`.
