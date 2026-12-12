@@ -2,6 +2,7 @@
 from pathlib import Path
 import runpy
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +12,39 @@ WORKER = (HERE / "atikos-install").read_text().rsplit('main "$@"', 1)[0]
 
 
 class FirmwareTest(unittest.TestCase):
+    def test_network_firmware_without_detected_wifi_module(self):
+        script = WORKER + r"""
+TARGET=$1
+SKIP=$2
+LOG=/dev/null
+lsmod() { return 1; }
+info() { :; }
+dialog() {
+    shift 7
+    while [ "$#" -ge 3 ]; do
+        if [ "$3" = ON ] && [ "$1" != "$SKIP" ]; then
+            printf '"%s" ' "$1" >&2
+        fi
+        shift 3
+    done
+}
+step_firmware
+apply_firmware_selection
+"""
+        for skip in ("none", "realtek-wifi"):
+            with self.subTest(skip=skip), tempfile.TemporaryDirectory() as target:
+                firmware = Path(target) / "usr/lib/firmware"
+                files = [firmware / name for name in (
+                    "rtw89/chip.bin.zst", "ath11k/chip.bin.zst", "mediatek/chip.bin.zst",
+                    "brcm/chip.bin.zst", "iwlwifi-chip.ucode.zst",
+                )]
+                for path in files:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+                subprocess.run(["sh", "-c", script, "worker", target, skip], check=True)
+                self.assertEqual(files[0].exists(), skip != "realtek-wifi")
+                self.assertTrue(all(path.exists() for path in files[1:]))
+
     def test_after_account(self):
         script = WORKER + r"""
 GUI_WORKER=1
@@ -43,7 +77,7 @@ step_target
                     response = GUI["show_dialog"](request)
                     command = run.call_args.args[0]
                     self.assertIn("--print-column=2", command)
-                    self.assertEqual(command.count("TRUE"), 2)
+                    self.assertEqual(command.count("TRUE"), 6)
                 worker.stdin.write(response)
                 worker.stdin.flush()
                 menu = GUI["read_dialog"](worker.stdout)

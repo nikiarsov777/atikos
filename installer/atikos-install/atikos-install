@@ -1052,25 +1052,15 @@ EOF
 }
 
 detect_firmware_families() {
-    # Излъчва списък от firmware vendor семейства на базата на заредените
-    # модули в live env. По един ред: "FAMILY_ID\tDescription".
+    # lsmod misses built-in drivers and adapters connected after installation.
+    # Always offer the network firmware shipped in the live image.
     tmp=$(mktemp)
     {
-        if lsmod 2>/dev/null | awk '{print $1}' | grep -qE '^(iwlwifi|iwlmvm|iwldvm)$'; then
-            printf 'intel-wifi\tIntel WiFi (iwlwifi)\n'
-        fi
-        if lsmod 2>/dev/null | awk '{print $1}' | grep -qE '^(ath10k_pci|ath11k_pci|ath12k|ath9k)'; then
-            printf 'ath\tQualcomm Atheros WiFi (ath9k/10k/11k/12k)\n'
-        fi
-        if lsmod 2>/dev/null | awk '{print $1}' | grep -qE '^(rtw88|rtw89|rtl)'; then
-            printf 'realtek-wifi\tRealtek WiFi (rtw88/89, rtl8xxx)\n'
-        fi
-        if lsmod 2>/dev/null | awk '{print $1}' | grep -qE '^mt7'; then
-            printf 'mediatek-wifi\tMediaTek WiFi (mt76 family)\n'
-        fi
-        if lsmod 2>/dev/null | awk '{print $1}' | grep -qE '^brcmfmac'; then
-            printf 'broadcom-wifi\tBroadcom WiFi (brcmfmac)\n'
-        fi
+        printf 'intel-wifi\tIntel WiFi (iwlwifi)\n'
+        printf 'ath\tQualcomm Atheros WiFi (ath9k/10k/11k/12k)\n'
+        printf 'realtek-wifi\tRealtek WiFi (rtw88/89, rtl8xxx)\n'
+        printf 'mediatek-wifi\tMediaTek WiFi (mt76 family)\n'
+        printf 'broadcom-wifi\tBroadcom WiFi (brcmfmac)\n'
         if lsmod 2>/dev/null | awk '{print $1}' | grep -q '^amdgpu$'; then
             printf 'amdgpu\tAMD GPU microcode (amdgpu)\n'
         fi
@@ -1196,14 +1186,6 @@ EOF
 
 step_firmware() {
     detected=$(detect_firmware_families)
-    if [ -z "$detected" ]; then
-        # Нищо открито → без non-free firmware в install.
-        FIRMWARE_INSTALL=0
-        FIRMWARE_FAMILIES=""
-        log "firmware: nothing detected in live env; skipping firmware install"
-        return 0
-    fi
-
     # Checklist entries: TAG "Description" ON
     set --
     while IFS='	' read -r tag desc; do
@@ -1214,9 +1196,9 @@ $detected
 EOF
 
     selected=$(dialog --title "Firmware (non-free)" --checklist \
-"В тази Live среда са заредени следните firmware пакети — те са non-free binary blobs от доставчиците на хардуера.
+"Списъкът включва мрежовия firmware от Live образа и други открити компоненти. Firmware файловете са със затворен код.
 
-Избери кои да бъдат инсталирани в atikOS. Премахването им може да спре WiFi/webcam/графика на този хардуер при реално зареждане." \
+Остави мрежовите пакети отметнати, за да работи Wi-Fi след рестарт. При отказ няма да се инсталира firmware." \
         20 78 10 "$@" 3>&1 1>&2 2>&3) || {
         FIRMWARE_INSTALL=0
         FIRMWARE_FAMILIES=""

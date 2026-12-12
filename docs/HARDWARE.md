@@ -72,9 +72,9 @@ Fallback политика: когато kernel модулът го има, но 
 **Политика:** non-free firmware е `opt-in` при install, задължителен в live ISO.
 
 1. **Live ISO** включва пълен `linux-firmware` + `sof-firmware` + `wireless-regdb`, за да работи out-of-the-box WiFi/audio/webcam при live boot (нужно за `step_network` в installer).
-2. **Installer** (`step_firmware` в `installer/atikos-install/atikos-install`) детектира заредените kernel модули в live env (`lsmod`) → показва whiptail checklist с открити vendor families, pre-checked по подразбиране → при install премахва неселектираните blobs от `/usr/lib/firmware` в target.
+2. **Installer** (`step_firmware`) предлага всички Wi-Fi семейства от списъка по-долу с отметка по подразбиране. Така мрежовият firmware се запазва дори когато `lsmod` пропусне драйвера. За графика, звук и камера списъкът зависи от заредените модули. Отказът от диалога премахва firmware.
 3. **Vendor families** (виж `detect_firmware_families` в installer): `intel-wifi`, `ath`, `realtek-wifi`, `mediatek-wifi`, `broadcom-wifi`, `amdgpu`, `i915`, `sof`.
-4. **Post-install:** потребителят може по всяко време да извика `xbps-install -S linux-firmware` за връщане на пълния набор.
+4. **Post-install** При липсващ Wi-Fi firmware и налична кабелна връзка изпълни `sudo xbps-install -Sf linux-firmware-network` и рестартирай. Принудителната преинсталация възстановява изтритите файлове, дори когато пакетът вече е регистриран като инсталиран.
 
 **License disclaimer:** всички файлове под `linux-firmware` са binary blobs под WHENCE-указаните vendor лицензи — не MIT, не GPLv2. В atikOS repo-то не живее нито един blob; само template-ът на XBPS пакета.
 
