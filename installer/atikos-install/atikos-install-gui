@@ -50,6 +50,17 @@ def show_dialog(request):
             "--column=Избор", "--column=Описание", "--print-column=1",
             "--", *request[7:]
         )
+    elif kind == "--checklist":
+        rows = []
+        for i in range(7, len(request), 3):
+            tag, description, state = request[i:i + 3]
+            rows.extend(["TRUE" if state == "ON" else "FALSE", tag, description])
+        command = zenity(
+            title, "--list", "--checklist", f"--text={html.escape(message)}",
+            "--height=480", "--column=Избор", "--column=Пакет",
+            "--column=Описание", "--print-column=2", "--separator= ",
+            "--", *rows,
+        )
     elif kind in ("--inputbox", "--passwordbox"):
         command = zenity(title, "--entry", f"--text={message}")
         if kind == "--passwordbox":
@@ -149,6 +160,11 @@ def main():
         return status
     except (OSError, ValueError) as error:
         print(f"{TITLE}: {error}", file=sys.stderr)
+        try:
+            show_dialog(["--title", "ГРЕШКА", "--msgbox",
+                         f"Графичният инсталатор спря. {error}", "0", "0"])
+        except OSError:
+            pass
         return 1
 
 
