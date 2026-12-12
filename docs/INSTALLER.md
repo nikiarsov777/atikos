@@ -11,6 +11,8 @@ The installer offers two target modes:
 
 - **Whole disk:** creates a GPT disk with a BIOS boot partition, a 512 MiB EFI
   System Partition, and a Btrfs root partition. The entire disk is erased.
+  The installer clears the new BIOS boot partition so leftover filesystem
+  signatures cannot prevent Limine from installing its boot code.
 - **Existing partitions:** for UEFI systems, choose an existing FAT32 EFI
   System Partition of at least 100 MiB and a root partition of at least 8 GiB
   on the same disk. The installer checks that the EFI partition has enough
@@ -45,8 +47,10 @@ the final confirmation), and asks the user to confirm the root partition path.
 
 Before it offers a target disk, it checks that the Live ISO contains the
 SquashFS, kernel, initramfs, and both Limine boot files. Installation errors
-are recorded in a root-only `/run/atikos-install.*/install.log` shown by the
-installer. Unexpected failures also display the current install stage.
+are recorded in the root-only Live session log. Use
+`sudo tail -n 40 /run/atikos-install.log` before restarting the installer
+or rebooting. The next run replaces the log. Unexpected failures also
+display the current install stage.
 
 The Waybar button and `Mod+Shift+I` open the graphical installer.
 Run `sudo /usr/local/sbin/atikos-install` for the terminal interface.

@@ -114,6 +114,25 @@ if [ -d "$REPO_ROOT/mklive/live-overlay" ]; then
     $SUDO cp -a "$REPO_ROOT/mklive/live-overlay/." "$ROOTFS/"
 fi
 
+# Cached BGOS builds used the same UID. NSS resolves the first entry,
+# which makes polkit see "bgos" instead of the Live user "atikos".
+if grep -q '^bgos:x:1000:1000:[^:]*:/home/bgos:' "$ROOTFS/etc/passwd" &&
+   grep -q '^atikos:x:1000:1000:' "$ROOTFS/etc/passwd"; then
+    log "removing obsolete BGOS Live account from image"
+    $SUDO sed -i '/^bgos:/d' "$ROOTFS/etc/shadow"
+    for db in group gshadow; do
+        [ -f "$ROOTFS/etc/$db" ] || continue
+        $SUDO sed -i '/^bgos:/d; s/:bgos,/:/g; s/,bgos,/,/g; s/,bgos$//; s/:bgos$/:/' "$ROOTFS/etc/$db"
+    done
+    $SUDO sed -i '/^bgos:/d' "$ROOTFS/etc/passwd"
+fi
+awk -F: '$3 == 1000 { n++; user=$1 } END { exit !(n == 1 && user == "atikos") }' \
+    "$ROOTFS/etc/passwd" || die "expected atikos as the only UID 1000 account"
+
+# The initramfs adds the scoped UDisks rule to the writable Live layer.
+$SUDO rm -f "$ROOTFS/etc/polkit-1/rules.d/50-atikos-live.rules" \
+    "$ROOTFS/etc/sudoers.d/10-bgos-live"
+
 # Keep the live/install image's desktop config current even when reusing an
 # existing cached rootfs (bootstrap/rebrand is not rerun by every ISO build).
 log "syncing Sway and login defaults into rootfs"

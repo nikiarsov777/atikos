@@ -76,9 +76,9 @@ log() {
 
 die() {
     FAILURE_DIALOG_SHOWN=1
-    log "ERROR: $1"
+    log "ERROR: $INSTALL_STAGE: $1"
     if dialog_available; then
-        dialog --title "ГРЕШКА" --msgbox "$1\n\nЛог: $LOG" 12 76 || true
+        dialog --title "ГРЕШКА" --msgbox "$INSTALL_STAGE\n$1\n\nsudo tail -n 40 $LOG" 12 76 || true
     else
         printf '[atikos-install] ERROR: %s\n' "$1" >&2
     fi
@@ -131,8 +131,8 @@ on_exit() {
 
 require_root() {
     dialog_available || die "Липсва whiptail за текстовия инсталатор."
-    for command in lsblk findmnt blockdev sfdisk mkfs.btrfs mkfs.vfat \
-                   btrfs blkid mount umount cp chroot limine openssl; do
+    for command in lsblk findmnt blockdev sfdisk dd mkfs.btrfs mkfs.vfat \
+                   btrfs blkid mount umount cp chroot unshare limine openssl; do
         command -v "$command" >/dev/null 2>&1 ||
             die "Липсва необходимата команда: $command"
     done
@@ -454,7 +454,10 @@ install_user_and_host() {
     chmod 440 "$TARGET/etc/sudoers.d/10-atikos-user"
 
     if [ "$USERNAME" != atikos ]; then
-        run_logged chroot "$TARGET" usermod -l "$USERNAME" -d "/home/$USERNAME" -m atikos
+        # The Live desktop runs as UID 1000 too. Give usermod a private
+        # procfs so it checks only processes in the installation namespace.
+        run_logged unshare --pid --fork --mount-proc="$TARGET/proc" \
+            chroot "$TARGET" usermod -l "$USERNAME" -d "/home/$USERNAME" -m atikos
     fi
 
     PW_HASH=$(printf '%s' "$PASSWORD" | openssl passwd -6 -stdin 2>>"$LOG") ||
@@ -467,7 +470,7 @@ install_user_and_host() {
 
     # chpasswd -e accepts the precomputed hash on stdin.
     if ! printf '%s:%s\n' "$USERNAME" "$PW_HASH" |
-        chroot "$TARGET" chpasswd -e 2>/dev/null
+        chroot "$TARGET" chpasswd -e 2>>"$LOG"
     then
         die "Не успях да задам паролата на $USERNAME."
     fi
@@ -573,6 +576,13 @@ EOF
         sleep 2
         [ -b "$p1" ] && [ -b "$p2" ] && [ -b "$p3" ] ||
             die "Ядрото не откри очакваните дялове на $DISK."
+
+        # Limine probes the raw BIOS partition even after sfdisk wipes known signatures.
+        INSTALL_STAGE="подготовка на BIOS дяла $p1"
+        sector_size=$(blockdev --getss "$DISK") || die "Неизвестен размер на сектора."
+        [ "$(blockdev --getsize64 "$p1")" = "$((2048 * sector_size))" ] ||
+            die "Неочакван размер на BIOS дяла $p1."
+        run_logged dd if=/dev/zero of="$p1" bs="$sector_size" count=2048 conv=fsync
     else
         p2=$EFI_PARTITION
         p3=$ROOT_PARTITION
@@ -672,12 +682,17 @@ UUID=$ROOT_UUID /atikos btrfs subvol=@atikos,compress=zstd,noatime 0 2
 UUID=$ESP_UUID /boot vfat umask=0077,shortname=winnt 0 2
 EOF
 
-    INSTALL_STAGE="настройка на locale, клавиатура, hostname и потребител"
-    info "Прилагам език, часова зона, клавиатура и акаунт…"
+    INSTALL_STAGE="генериране на локал $LOCALE"
+    info "Генерирам локал $LOCALE…"
     install_locale
+    INSTALL_STAGE="настройка на часова зона"
+    info "Настройвам часовата зона…"
     ln -snf "/usr/share/zoneinfo/$TIMEZONE" "$TARGET/etc/localtime"
-    install_keyboard
+    INSTALL_STAGE="създаване на потребител $USERNAME"
+    info "Настройвам акаунта $USERNAME…"
     install_user_and_host
+    INSTALL_STAGE="настройка на клавиатура"
+    install_keyboard
 
     INSTALL_STAGE="инсталиране на kernel, initramfs и Limine"
     info "Инсталирам kernel, initramfs и Limine…"
@@ -731,8 +746,6 @@ EOF
         cp "$config_path" "$TARGET/boot/EFI/BOOT/limine.conf"
         INSTALL_STAGE="инсталиране на Limine за BIOS/GPT"
         info "Записвам Limine за BIOS/GPT…"
-        # Install into the GPT embedding area. Limine rejects the dedicated
-        # BIOS partition when it detects any filesystem signature on it.
         run_logged limine bios-install "$DISK"
     else
         run_logged efibootmgr -c -d "$DISK" -p "$EFI_PARTNUM" \
@@ -843,15 +856,19 @@ main() {
         exit 1
     fi
     WORK=$(mktemp -d /run/atikos-install.XXXXXXXX)
-    LOG="$WORK/install.log"
+    LOG=/run/atikos-install.log
     SOURCE_ROOT="$WORK/source"
     TARGET="$WORK/target"
     TOP="$WORK/top"
     : > "$LOG"
-    require_root
+    # whiptail uses the original stderr for terminal rendering.
+    if [ "$GUI_WORKER" -eq 1 ]; then
+        exec 2>>"$LOG"
+    fi
     log "installer $VERSION started"
     trap on_exit EXIT
     trap 'exit 1' HUP INT TERM
+    require_root
 
     INSTALL_STAGE="начален екран"
     step_welcome
