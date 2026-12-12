@@ -106,6 +106,8 @@ check_rootfs_boot_layout "$ROOTFS" || die "run ./build.sh to recreate the invali
 . "$REPO_ROOT/kernel/version.sh"
 KIMG="$ROOTFS/boot/vmlinuz-$ATIKOS_KERNEL_RELEASE"
 [ -s "$KIMG" ] || die "missing $KIMG; run ./build.sh to build and install this kernel"
+grep -qx "CONFIG_FW_LOADER_COMPRESS_ZSTD=y" "$ROOTFS/boot/config-$ATIKOS_KERNEL_RELEASE" ||
+    die "live kernel cannot load .zst firmware or config is missing; rebuild with ./build.sh"
 
 # --- 3. Live overlay ---
 log "injecting live-overlay/"
