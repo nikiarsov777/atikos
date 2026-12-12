@@ -34,6 +34,13 @@ LUKS_OPEN=0
 INSTALL_STAGE="preflight"
 FAILURE_DIALOG_SHOWN=0
 GUI_WORKER=0
+NET_SKIP=0
+FIRMWARE_FAMILIES=""
+FIRMWARE_INSTALL=1
+
+# Път до помощните shell модули; открива се относително спрямо скрипта.
+LIB_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/lib" 2>/dev/null && pwd) || LIB_DIR=""
+[ -z "$LIB_DIR" ] || [ ! -r "$LIB_DIR/net-wifi.sh" ] || . "$LIB_DIR/net-wifi.sh"
 
 dialog_available() {
     [ "$GUI_WORKER" -eq 1 ] || command -v whiptail >/dev/null 2>&1
@@ -697,6 +704,56 @@ EOF
     chmod 755 "$TARGET/etc/sv/agetty-tty1/run"
 }
 
+apply_firmware_selection() {
+    fwdir="$TARGET/usr/lib/firmware"
+    [ -d "$fwdir" ] || { log "firmware: no /usr/lib/firmware in target"; return 0; }
+
+    if [ "$FIRMWARE_INSTALL" -eq 0 ] || [ -z "$FIRMWARE_FAMILIES" ]; then
+        # User opted-out изцяло → изчисти всичко освен regulatory.db.
+        info "Премахвам non-free firmware blobs…"
+        find "$fwdir" -mindepth 1 \
+            ! -name 'regulatory.db*' \
+            -exec rm -rf {} + 2>>"$LOG" || true
+        return 0
+    fi
+
+    info "Прилагам firmware избора: $FIRMWARE_FAMILIES"
+    # Mark селектираните vendor folders; премахни останалите vendor blobs.
+    keep_intel=0 keep_ath=0 keep_rtl=0 keep_mtk=0 keep_brcm=0
+    keep_amdgpu=0 keep_i915=0 keep_sof=0
+    for fam in $FIRMWARE_FAMILIES; do
+        case "$fam" in
+            intel-wifi)    keep_intel=1 ;;
+            ath)           keep_ath=1 ;;
+            realtek-wifi)  keep_rtl=1 ;;
+            mediatek-wifi) keep_mtk=1 ;;
+            broadcom-wifi) keep_brcm=1 ;;
+            amdgpu)        keep_amdgpu=1 ;;
+            i915)          keep_i915=1 ;;
+            sof)           keep_sof=1 ;;
+        esac
+    done
+
+    _prune() {
+        # _prune KEEP PATH...
+        keep=$1; shift
+        [ "$keep" -eq 1 ] && return 0
+        for p in "$@"; do
+            [ -e "$fwdir/$p" ] || continue
+            rm -rf "$fwdir/$p" 2>>"$LOG" || true
+        done
+    }
+
+    _prune "$keep_intel"  iwlwifi-\* intel/ibt-\* intel/ipw\*
+    _prune "$keep_ath"    ath10k ath11k ath12k ath9k_htc\* ar\*.fw qca
+    _prune "$keep_rtl"    rtw88 rtw89 rtlwifi rtl_nic rtl_bt
+    _prune "$keep_mtk"    mediatek mt76\* mt7\*
+    _prune "$keep_brcm"   brcm cypress
+    _prune "$keep_amdgpu" amdgpu radeon
+    _prune "$keep_i915"   i915
+    _prune "$keep_sof"    intel/sof intel/sof-tplg intel/avs
+}
+
 install_system() {
     INSTALL_STAGE="повторна проверка на целевия диск"
     [ -b "$DISK" ] || die "Целевият диск $DISK вече не е наличен."
@@ -858,6 +915,8 @@ EOF
     install_user_and_host
     INSTALL_STAGE="настройка на клавиатура"
     install_keyboard
+    INSTALL_STAGE="прилагане на firmware избора"
+    apply_firmware_selection
 
     INSTALL_STAGE="инсталиране на kernel, initramfs и Limine"
     info "Инсталирам kernel, initramfs и Limine…"
@@ -980,6 +1039,188 @@ EOF
     sync
 }
 
+detect_firmware_families() {
+    # Излъчва списък от firmware vendor семейства на базата на заредените
+    # модули в live env. По един ред: "FAMILY_ID\tDescription".
+    tmp=$(mktemp)
+    {
+        if lsmod 2>/dev/null | awk '{print $1}' | grep -qE '^(iwlwifi|iwlmvm|iwldvm)$'; then
+            printf 'intel-wifi\tIntel WiFi (iwlwifi)\n'
+        fi
+        if lsmod 2>/dev/null | awk '{print $1}' | grep -qE '^(ath10k_pci|ath11k_pci|ath12k|ath9k)'; then
+            printf 'ath\tQualcomm Atheros WiFi (ath9k/10k/11k/12k)\n'
+        fi
+        if lsmod 2>/dev/null | awk '{print $1}' | grep -qE '^(rtw88|rtw89|rtl)'; then
+            printf 'realtek-wifi\tRealtek WiFi (rtw88/89, rtl8xxx)\n'
+        fi
+        if lsmod 2>/dev/null | awk '{print $1}' | grep -qE '^mt7'; then
+            printf 'mediatek-wifi\tMediaTek WiFi (mt76 family)\n'
+        fi
+        if lsmod 2>/dev/null | awk '{print $1}' | grep -qE '^brcmfmac'; then
+            printf 'broadcom-wifi\tBroadcom WiFi (brcmfmac)\n'
+        fi
+        if lsmod 2>/dev/null | awk '{print $1}' | grep -q '^amdgpu$'; then
+            printf 'amdgpu\tAMD GPU microcode (amdgpu)\n'
+        fi
+        if lsmod 2>/dev/null | awk '{print $1}' | grep -q '^i915$'; then
+            printf 'i915\tIntel GPU microcode (i915)\n'
+        fi
+        if lsmod 2>/dev/null | awk '{print $1}' | grep -q '^snd_sof'; then
+            printf 'sof\tIntel SOF audio firmware\n'
+        fi
+        if lsmod 2>/dev/null | awk '{print $1}' | grep -q '^uvcvideo$'; then
+            printf 'uvc\tUSB webcam (UVC) — няма нужда от firmware, информативно\n'
+        fi
+    } > "$tmp"
+    cat "$tmp"
+    rm -f "$tmp"
+}
+
+step_network() {
+    # Already up (ethernet, prior WiFi, QEMU virtio) → skip.
+    if command -v atikos_net_online >/dev/null 2>&1 && atikos_net_online; then
+        log "network: already online, skipping WiFi step"
+        return 0
+    fi
+
+    # No helper loaded (not wireless hardware / dev run) → skip quietly.
+    command -v atikos_wifi_interfaces >/dev/null 2>&1 || return 0
+
+    ifaces=$(atikos_wifi_interfaces)
+    # Strip trailing whitespace
+    ifaces=$(printf '%s' "$ifaces" | tr -s ' \n' ' ' | sed 's/^ //;s/ $//')
+    if [ -z "$ifaces" ]; then
+        dialog --title "Мрежа" --yesno \
+"Инсталаторът не откри нито Ethernet връзка, нито WiFi устройство.
+
+Инсталацията е офлайн и ще продължи, но atikOS няма да има мрежа при първо стартиране до ръчна настройка.
+
+Да продължа ли без мрежа?" 14 72 || exit 0
+        NET_SKIP=1
+        return 0
+    fi
+
+    dialog --title "WiFi" --yesno \
+"Не откривам активна мрежа, но открих WiFi устройство.
+
+Да се опитам ли да се свържа с WiFi сега? (Не е задължително — инсталацията може да продължи и офлайн.)" 12 72 || { NET_SKIP=1; return 0; }
+
+    # Избор на iface ако са повече от един.
+    iface=""
+    set --
+    for i in $ifaces; do set -- "$@" "$i" "WiFi устройство"; done
+    if [ "$#" -eq 2 ]; then
+        iface=$1
+    else
+        iface=$(dialog --title "WiFi устройство" --menu \
+            "Избери WiFi адаптер:" 14 60 6 "$@" 3>&1 1>&2 2>&3) || { NET_SKIP=1; return 0; }
+    fi
+
+    command -v atikos_wifi_rfkill_unblock >/dev/null 2>&1 && atikos_wifi_rfkill_unblock
+
+    while :; do
+        info "Сканирам WiFi мрежите…"
+        scan=$(atikos_wifi_scan "$iface" 2>/dev/null)
+        if [ -z "$scan" ]; then
+            fail "Не намерих WiFi мрежи. Увери се, че адаптерът не е спрян от rfkill." || :
+            dialog --title "WiFi" --yesno "Да опитам ли отново?" 8 50 || { NET_SKIP=1; return 0; }
+            continue
+        fi
+
+        set --
+        # scan лини: SSID\tSIGNAL\tFLAGS
+        while IFS='	' read -r ssid signal flags; do
+            [ -n "$ssid" ] || continue
+            desc="sig=${signal}dBm"
+            case "$flags" in
+                *WPA*|*WPA2*|*WPA3*|*PSK*) desc="$desc  🔒" ;;
+                *) desc="$desc  (open)" ;;
+            esac
+            set -- "$@" "$ssid" "$desc"
+        done <<EOF
+$scan
+EOF
+
+        if [ "$#" -eq 0 ]; then
+            fail "Няма достъпни SSID-та." || :
+            NET_SKIP=1
+            return 0
+        fi
+
+        ssid=$(dialog --title "WiFi мрежи" --menu \
+            "Избери WiFi мрежа (или Cancel за пропускане):" 20 72 10 "$@" \
+            3>&1 1>&2 2>&3) || { NET_SKIP=1; return 0; }
+
+        # Определи дали е protected.
+        flags=$(printf '%s\n' "$scan" | awk -F '\t' -v s="$ssid" '$1 == s {print $3; exit}')
+        psk=""
+        case "$flags" in
+            *WPA*|*PSK*)
+                psk=$(dialog --title "WiFi парола" --passwordbox \
+                    "Парола за \"$ssid\":" 10 60 3>&1 1>&2 2>&3) || continue
+                if [ "${#psk}" -lt 8 ]; then
+                    fail "WPA паролата трябва да е поне 8 знака." || continue
+                fi
+                ;;
+            *WEP*)
+                fail "WEP не се поддържа. Избери друга мрежа." || continue
+                ;;
+        esac
+
+        info "Свързвам се с \"$ssid\"…"
+        if atikos_wifi_connect "$iface" "$ssid" "$psk"; then
+            unset psk
+            if atikos_net_online; then
+                info "Свързан: $ssid"
+                return 0
+            fi
+            fail "Свързах се с $ssid, но няма интернет достъп." || continue
+        else
+            unset psk
+            fail "Не успях да се свържа с $ssid. Провери паролата и опитай пак." || continue
+        fi
+    done
+}
+
+step_firmware() {
+    detected=$(detect_firmware_families)
+    if [ -z "$detected" ]; then
+        # Нищо открито → без non-free firmware в install.
+        FIRMWARE_INSTALL=0
+        FIRMWARE_FAMILIES=""
+        log "firmware: nothing detected in live env; skipping firmware install"
+        return 0
+    fi
+
+    # Checklist entries: TAG "Description" ON
+    set --
+    while IFS='	' read -r tag desc; do
+        [ -n "$tag" ] || continue
+        set -- "$@" "$tag" "$desc" "ON"
+    done <<EOF
+$detected
+EOF
+
+    selected=$(dialog --title "Firmware (non-free)" --checklist \
+"В тази Live среда са заредени следните firmware пакети — те са non-free binary blobs от доставчиците на хардуера.
+
+Избери кои да бъдат инсталирани в atikOS. Премахването им може да спре WiFi/webcam/графика на този хардуер при реално зареждане." \
+        20 78 10 "$@" 3>&1 1>&2 2>&3) || {
+        FIRMWARE_INSTALL=0
+        FIRMWARE_FAMILIES=""
+        return 0
+    }
+
+    if [ -z "$selected" ]; then
+        FIRMWARE_INSTALL=0
+        FIRMWARE_FAMILIES=""
+    else
+        FIRMWARE_INSTALL=1
+        FIRMWARE_FAMILIES=$(printf '%s' "$selected" | tr -d '"')
+    fi
+    log "firmware: selected families: $FIRMWARE_FAMILIES"
+}
+
 step_summary() {
     details=$(lsblk -dn -o NAME,MODEL,SIZE "$DISK" | sed 's/[[:space:]][[:space:]]*/ /g')
     if [ "$INSTALL_MODE" = whole-disk ]; then
@@ -1004,10 +1245,24 @@ esac)"
     else
         encryption_summary="Системният дял ще бъде без криптиране."
     fi
+    if [ "$NET_SKIP" -eq 1 ]; then
+        net_summary="Мрежа: инсталация офлайн."
+    elif command -v atikos_net_online >/dev/null 2>&1 && atikos_net_online; then
+        net_summary="Мрежа: активна."
+    else
+        net_summary="Мрежа: офлайн."
+    fi
+    if [ "$FIRMWARE_INSTALL" -eq 1 ] && [ -n "$FIRMWARE_FAMILIES" ]; then
+        fw_summary="Firmware: $FIRMWARE_FAMILIES"
+    else
+        fw_summary="Firmware: без non-free blobs"
+    fi
     dialog --title "Потвърди инсталацията" --yesno \
 "Ще инсталирам atikOS desktop върху:
 $target_summary
 $encryption_summary
+$net_summary
+$fw_summary
 
 Език: $LOCALE
 Клавиатура: $KEYMAP
@@ -1015,7 +1270,7 @@ $encryption_summary
 Hostname: $HOSTNAME
 Потребител: $USERNAME
 
-Да започна ли?" 20 78 || exit 0
+Да започна ли?" 22 78 || exit 0
 }
 
 main() {
@@ -1061,6 +1316,10 @@ main() {
     step_timezone
     INSTALL_STAGE="настройка на потребител"
     until step_account; do :; done
+    INSTALL_STAGE="мрежа (WiFi/Ethernet)"
+    step_network
+    INSTALL_STAGE="избор на firmware"
+    step_firmware
     INSTALL_STAGE="избор на режим и целеви дялове"
     until step_target; do :; done
     INSTALL_STAGE="криптиране"

@@ -123,8 +123,10 @@ atikOS/
 Минимален runtime package set:
 - **Core:** glibc, coreutils, util-linux, busybox (initramfs)
 - **Init:** runit + собствени service дефиниции
-- **Net:** iproute2, dhcpcd, wpa_supplicant, iwd (опция)
-- **Audio:** PipeWire с RT конфигурация
+- **Net:** iproute2, dhcpcd, wpa_supplicant (default), iwd (опция), wireless-regdb, iw, rfkill
+- **Audio:** PipeWire + wireplumber с RT конфигурация, alsa-utils, alsa-ucm-conf, sof-firmware
+- **Media:** v4l-utils (UVC webcam поддръжка — виж `docs/HARDWARE.md`)
+- **Firmware:** linux-firmware (non-free, задължително в live ISO, opt-in checklist при install)
 - **Graphics:** mesa (minimal), libdrm, seatd
 - **Wayland:** wayland, wlroots, sway, swaybg, swayidle, swaylock, xdg-desktop-portal-wlr
 - **UX:** waybar, foot, fuzzel, mako, fastfetch
@@ -160,10 +162,12 @@ atikOS/
 
 **atikos-install (TUI, POSIX sh + whiptail):**
 1. Locale/keymap
-2. Disk partitioning (guided ext4/btrfs, manual)
-3. Optional LUKS + LVM
-4. Hostname / user / sudo group
-5. **RT profile:**
+2. Hostname / user / sudo group
+3. **Network:** автоматично скипва при активен ethernet; при наличие на WiFi адаптер — scan → SSID picker → WPA PSK → wpa_supplicant+dhcpcd в live env
+4. **Firmware (non-free):** checklist от открити vendor families (Intel WiFi, ath, Realtek, MediaTek, Broadcom, amdgpu, i915, SOF audio); default = pre-checked ако модулът е зареден в live env; скриптът премахва неселектираните blobs от `/usr/lib/firmware` в target
+5. Disk partitioning (guided ext4/btrfs, manual)
+6. Optional LUKS + LVM
+7. **RT profile:**
    - `desktop` — soft-RT, всички cores available, threadirqs
    - `workstation` — 1 isolated core за RT workloads
    - `hard-rt` — CPU isolation, nohz_full, aggressive tuning
