@@ -11,3 +11,4 @@ packages/masterdir*/
 *.log
 *.swp
 .DS_Store
+CLAUDE.md
