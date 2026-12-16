@@ -58,7 +58,6 @@ TUI инсталатор (`atikos-install`) и Calamares GUI — в разраб
 
 - [`PORT.md`](./PORT.md) — спецификация на `port`
 - [`docs/`](./docs) — технически бележки
-- [`site/`](./site) — landing сайт
 
 ---
 
@@ -115,7 +114,6 @@ TUI installer (`atikos-install`) and a Calamares GUI wrapper are in development 
 
 - [`PORT.md`](./PORT.md) — `port` specification
 - [`docs/`](./docs) — technical notes
-- [`site/`](./site) — landing page
 
 ---
 
