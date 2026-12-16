@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="bg">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>atikOS — Linux за работа в реално време</title>
+<link rel="icon" href="images/atikOS.png">
+<meta name="theme-color" content="#0b201e">
+<style>
+:root{--p:#00694f;--line:#d5e5df;--green:#00dc65;--dark:#0b201e;--mint:#e2f8ef}
+*{box-sizing:border-box}body{margin:0;color:#112825;font:16px/1.6 system-ui,sans-serif;background:#f5f7fa}
+a{color:inherit;text-decoration:none}button,select{cursor:pointer;font:inherit}header{background:var(--dark);color:white;position:sticky;top:0;z-index:2}
+nav,main,footer{width:min(1140px,93%);margin:auto}nav,.brand,.links,.actions,footer,.bar{display:flex;align-items:center;gap:24px}nav{height:66px;font-size:14px;font-weight:550}.brand{gap:9px;font-size:24px;letter-spacing:-1px;margin-right:20px;font-weight:750}.links a:hover,.links a.active{opacity:1;text-decoration:underline;text-underline-offset:9px}
+select{margin-left:auto;background:var(--dark);color:white;border:1px solid #ffffff66;padding:5px;border-radius:7px}
+section{scroll-margin-top:100px}.hero{text-align:center;background:radial-gradient(ellipse at 50% 20%,#124638,transparent 65%),var(--dark);position:relative;isolation:isolate;margin:28px 0 34px;border-radius:18px;padding:10px 12px 36px;overflow:hidden}
+.art{position:absolute;width:min(940px,140%);left:50%;top:17px;transform:translateX(-50%);z-index:-1;opacity:.5;mask-image:linear-gradient(to right,black calc(50% - 115px),transparent calc(50% - 65px),transparent calc(50% + 65px),black calc(50% + 115px))}
+h1,h2,h3,p{margin:0}
+h1 img{display:block;width:208px;height:auto;margin:0 auto -12px}
+.brand b,.links a.active{color:var(--green)}
+
+.links a:hover{color:var(--green)}
+.hero p{max-width:680px;margin:14px auto 26px;font-size:clamp(17px,2vw,21px);color:#deeee8;text-wrap:balance}
+.actions{justify-content:center;gap:12px;flex-wrap:wrap}.actions a{padding:11px 22px;border:1px solid #67988a;color:white;border-radius:8px;font-weight:600}.actions a:first-child,.actions a:hover{background:var(--green);border-color:transparent;color:var(--dark)}.actions a:first-child:hover{background:#71ffa9}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:54px}
+article,.diagrams a{background:white;border:1px solid var(--line);border-radius:14px;padding:25px;box-shadow:0 4px 14px #113c3006}
+article svg{color:var(--p);background:var(--mint);padding:9px;border-radius:11px}h3{font-size:21px;margin:9px 0 6px}p{color:#465e59}
+.row{display:grid;grid-template-columns:1fr 1.15fr;align-items:center;gap:6%;padding:42px 0;border-top:1px solid var(--line)}
+h2{font-size:29px;letter-spacing:-1px;margin-bottom:10px}.terminal{background:#091a19;color:white;border-radius:12px;overflow:hidden;min-width:0}.bar{justify-content:space-between;padding:10px 18px;background:#183630;font-size:14px;color:#d3efe6}button{background:none;border:0;color:inherit}button:hover{text-decoration:underline}pre{padding:10px 20px;overflow:auto;line-height:2}i{color:#00dc65;font-style:normal}details{border-bottom:1px solid var(--line);padding:16px 0}summary{cursor:pointer;font-weight:600}details p{padding:10px 0;overflow-wrap:anywhere}footer{justify-content:space-between;padding:40px 0;color:var(--p);font-size:14px}
+@media(max-width:760px){.grid,.row{grid-template-columns:1fr;gap:16px}.links{flex-wrap:wrap;order:3;width:100%;justify-content:space-between;gap:4px;font-size:12px}nav{height:auto;flex-wrap:wrap;padding:9px 0 15px;gap:8px}.hero{margin-top:14px}.actions a{padding:10px 12px;font-size:14px}.grid{margin-bottom:20px}section{scroll-margin-top:115px}}
+
+.diagrams{margin-top:22px}
+.diagrams a{padding:18px;min-width:0}
+.diagrams a:is(:hover,:focus-visible){border-color:var(--p);box-shadow:0 6px 20px #00694f16}
+.preview{display:flex;position:relative;background:white;justify-content:center;height:220px;border-bottom:1px solid var(--line);padding-bottom:14px}
+.preview img{max-width:100%;object-fit:contain}
+.preview span{position:absolute;right:0;top:0;background:var(--mint);color:var(--p);padding:3px 8px;border-radius:6px;font-weight:600;font-size:13px}
+.diagrams h3{color:var(--p);font-size:19px}
+#about{margin-bottom:52px}
+.author{display:flex;align-items:center;gap:26px}
+.author img{width:142px;height:auto;border-radius:14px;box-shadow:0 4px 16px #113c3020}
+.author p{font-size:18px;max-width:620px}
+@media(max-width:540px){.author{flex-direction:column;text-align:center;gap:14px}}
+#about a{color:var(--p);text-decoration:underline;text-underline-offset:3px}
+.benefits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:22px 40px;margin-top:24px}
+.benefits>div{border-top:1px solid var(--line);padding-top:6px}
+.benefits h3{color:var(--p);font-size:19px}
+@media(max-width:1150px){.links{order:3;width:100%;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:13px}nav{height:auto;flex-wrap:wrap;padding:9px 0 15px;gap:8px}section{scroll-margin-top:145px}}
+@media(max-width:600px){.links{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:6px 2px;font-size:12px}.links a:is(:hover,.active){text-underline-offset:4px}}
+</style>
+<header><nav>
+<a class="brand" href="#home"><svg width="36" height="38" viewBox="64 31 161 172" aria-hidden="true"><image href="images/atikOS.png" width="290" height="340"/></svg><span>atik<b>OS</b></span></a>
+<div class="links"><a href="#home" data-en="Home" data-ru="Главная" data-es="Inicio" data-tr="Ana sayfa" data-pt="Início">Начало</a><a href="#system" data-en="System" data-ru="Система" data-es="Sistema" data-tr="Sistem" data-pt="Sistema">Система</a><a href="#about" data-en="About atikOS" data-ru="Об atikOS" data-es="Acerca de atikOS" data-tr="atikOS hakkında" data-pt="Sobre o atikOS">За atikOS</a><a href="#architecture" data-en="Architecture" data-ru="Архитектура" data-es="Arquitectura" data-tr="Mimari" data-pt="Arquitetura">Архитектура</a><a href="#start" data-en="Quick start" data-ru="Быстрый старт" data-es="Inicio rápido" data-tr="Hızlı başlangıç" data-pt="Início rápido">Първи стъпки</a><a href="#guide" data-en="Guide" data-ru="Справка" data-es="Guía" data-tr="Kılavuz" data-pt="Guia">Справочник</a></div>
+<select aria-label="Език"><option lang="bg" value="bg">Български</option><option lang="en" value="en">English</option><option lang="ru" value="ru">Русский</option><option lang="es" value="es">Español</option><option lang="tr" value="tr">Türkçe</option><option lang="pt" value="pt">Português</option></select>
+</nav></header>
+<main>
+<section class="hero" id="home">
+<svg class="art" viewBox="0 0 800 192" aria-hidden="true">
+<defs>
+<g id="wire" stroke="#13ae79" fill="none" stroke-width="1.5"><path d="M360 88l-83-44h-94m175 59-65-34H153l-32 19H57m281 14H189m165 18h-83l-58 33h-81m229-19-64 36h-35"/><g fill="#13ae79"><circle cx="183" cy="44" r="3"/><circle cx="57" cy="88" r="3"/><circle cx="189" cy="102" r="3"/><circle cx="132" cy="153" r="3"/><circle cx="262" cy="170" r="3"/></g></g>
+</defs>
+<use href="#wire"/><use href="#wire" transform="translate(800) scale(-1 1)"/>
+</svg>
+<h1><img src="images/atikOS.png" width="290" height="340" alt="atikOS"></h1>
+<p data-en="A minimal real-time Linux distribution for developers and system administrators." data-ru="Минималистичный дистрибутив Linux реального времени для разработчиков и системных администраторов." data-es="Una distribución minimalista de Linux en tiempo real para desarrolladores y administradores de sistemas." data-tr="Geliştiriciler ve sistem yöneticileri için minimal bir gerçek zamanlı Linux dağıtımı." data-pt="Uma distribuição Linux minimalista de tempo real para programadores e administradores de sistemas.">Минимална Linux дистрибуция за работа в реално време, създадена за разработчици и системни администратори.</p>
+<div class="actions">
+<a href="atikos-live.iso" download="atikos-live.iso" data-en="↓ Download ISO" data-ru="↓ Скачать ISO" data-es="↓ Descargar ISO" data-tr="↓ ISO indir" data-pt="↓ Descarregar ISO">↓ Изтегли ISO</a>
+<a href="#start" data-en="Get started →" data-ru="Начать →" data-es="Empezar →" data-tr="Başlayın →" data-pt="Começar →">Първи стъпки →</a><a href="#guide" data-en="Read the guide" data-ru="Открыть справку" data-es="Leer la guía" data-tr="Kılavuzu okuyun" data-pt="Ler o guia">Справочник</a>
+<a href="https://github.com/nikiarsov777" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+</section>
+<section class="grid" id="system">
+<article><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M1 12h5l4-10 4 20 4-10h5"/></svg><h3>PREEMPT_RT</h3><p data-en="Linux kernel with real-time preemption for tasks sensitive to scheduling delays." data-ru="Ядро Linux с вытеснением в реальном времени для задач, чувствительных к задержкам планировщика." data-es="Núcleo Linux con planificación preventiva en tiempo real para tareas sensibles a la latencia." data-tr="Zamanlama gecikmelerine duyarlı görevler için gerçek zamanlı kesilebilir Linux çekirdeği." data-pt="Núcleo Linux com preempção em tempo real para tarefas sensíveis a atrasos de escalonamento.">Ядро на Linux с изпреварващо планиране за задачи, чувствителни към закъснения.</p></article>
+<article><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><h3>Void Linux</h3><p data-en="An x86_64 base with glibc and runit for starting and supervising services." data-ru="База для x86_64 с glibc и runit для запуска и контроля служб." data-es="Base x86_64 con glibc y runit para iniciar y supervisar servicios." data-tr="Hizmetleri başlatmak ve izlemek için runit kullanan, glibc tabanlı bir x86_64 sistemi." data-pt="Base x86_64 com glibc e runit para iniciar e monitorizar serviços.">Основа за x86_64 с glibc и runit за стартиране и наблюдение на услугите.</p></article>
+<article><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M2 8h20M11 8v13M11 14h11"/></svg><h3>Sway + Wayland</h3><p data-en="A keyboard-driven desktop with Waybar, the foot terminal and the fuzzel launcher." data-ru="Рабочая среда с управлением с клавиатуры, панелью Waybar, терминалом foot и меню запуска fuzzel." data-es="Escritorio controlado por teclado con la barra Waybar, el terminal foot y el lanzador fuzzel." data-tr="Waybar paneli, foot terminali ve fuzzel uygulama başlatıcısıyla klavyeden yönetilen bir masaüstü." data-pt="Ambiente de trabalho controlado pelo teclado com a barra Waybar, o terminal foot e o lançador de aplicações fuzzel.">Работна среда с управление от клавиатурата, панел Waybar, терминал foot и меню fuzzel.</p></article>
+</section>
+<section id="about">
+<div class="author">
+<img src="images/nikolai-arsov.png" alt="Николай Арсов" width="1064" height="1478">
+<div>
+<h2 data-en="About atikOS" data-ru="Об atikOS" data-es="Acerca de atikOS" data-tr="atikOS hakkında" data-pt="Sobre o atikOS">За atikOS</h2>
+<p><span data-en="atikOS is a project by Nikolai Arsov, who also created" data-ru="atikOS — проект Николая Арсова, автора сайта" data-es="atikOS es un proyecto de Nikolai Arsov, también autor de" data-tr="atikOS, Nikolai Arsov’un bir projesidir. Kendisi aynı zamanda şu sitenin de geliştiricisidir" data-pt="O atikOS é um projeto de Nikolai Arsov, também autor de">atikOS е проект на Николай Арсов, който е автор и на</span> <a href="https://garvancpp.com/">garvancpp.com</a>.</p>
+</div></div>
+<div class="benefits">
+<div>
+<h3 data-en="Real-time scheduling" data-ru="Работа в реальном времени" data-es="Planificación en tiempo real" data-tr="Gerçek zamanlı zamanlama" data-pt="Escalonamento em tempo real">Работа в реално време</h3>
+<p data-en="PREEMPT_RT lets high-priority tasks interrupt more kernel operations, reducing wait times under load. Actual latency depends on the hardware." data-ru="С PREEMPT_RT приоритетные задачи могут прерывать больше операций ядра. Это сокращает ожидание под нагрузкой. Задержка зависит от оборудования." data-es="PREEMPT_RT permite que las tareas prioritarias interrumpan más operaciones del núcleo. Así se reduce la espera bajo carga. La latencia depende del hardware." data-tr="PREEMPT_RT ile yüksek öncelikli görevler daha fazla çekirdek işlemini kesebilir. Böylece yük altında bekleme süresi kısalır. Gecikme donanıma bağlıdır." data-pt="O PREEMPT_RT permite que tarefas prioritárias interrompam mais operações do núcleo. Isto reduz a espera sob carga. A latência depende do hardware.">С PREEMPT_RT задачите с висок приоритет могат да прекъсват повече операции в ядрото. Това намалява времето за изчакване при натоварване. Реалното закъснение зависи от хардуера.</p>
+</div>
+<div>
+<h3 data-en="Service control" data-ru="Управление службами" data-es="Control de servicios" data-tr="Hizmet yönetimi" data-pt="Controlo dos serviços">Контрол върху услугите</h3>
+<p data-en="The minimal Void Linux base uses runit. Check or restart an individual service while the others keep running." data-ru="Минимальная система на базе Void Linux использует runit. Можно проверить состояние отдельной службы и перезапустить её, не прерывая работу остальных." data-es="La base mínima de Void Linux utiliza runit. Puedes consultar el estado de un servicio y reiniciarlo sin interrumpir los demás." data-tr="Minimal Void Linux tabanı runit kullanır. Diğer hizmetleri durdurmadan tek bir hizmetin durumunu kontrol edebilir ve onu yeniden başlatabilirsiniz." data-pt="A base mínima do Void Linux usa o runit. Pode consultar o estado de um serviço e reiniciá-lo sem interromper os restantes.">Минималната основа от Void Linux използва runit. Можеш да провериш състоянието на отделна услуга и да я рестартираш, без да прекъсваш останалите.</p>
+</div>
+<div>
+<h3 data-en="Timed software activation" data-ru="Программы на заданное время" data-es="Activación temporal de programas" data-tr="Süreli program etkinleştirme" data-pt="Ativação temporária de programas">Програми за определено време</h3>
+<p data-en="Port activates prebuilt programs for a set number of hours or indefinitely. Enable htop for two hours, for example. Port shows the time left and automatically deactivates the package when it expires." data-ru="В Port можно активировать готовые программы на несколько часов или бессрочно. Например, включите htop на два часа. Port покажет оставшееся время и автоматически отключит пакет." data-es="Port activa programas precompilados por horas o sin límite. Por ejemplo, activa htop durante dos horas. Port muestra el tiempo restante y desactiva el paquete automáticamente." data-tr="Port ile hazır programları birkaç saatliğine veya süresiz etkinleştirebilirsiniz. Örneğin htop’u iki saatliğine açın. Port kalan süreyi gösterir ve süre dolunca paketi otomatik olarak devre dışı bırakır." data-pt="O Port ativa programas pré-compilados por algumas horas ou sem limite. Por exemplo, ative o htop durante duas horas. O Port mostra o tempo restante e desativa o pacote automaticamente.">С Port активираш готови програми за няколко часа или без срок. Например можеш да включиш htop за два часа. Port показва оставащото време и после автоматично деактивира пакета.</p>
+</div>
+<div>
+<h3 data-en="Keyboard-driven desktop" data-ru="Управление с клавиатуры" data-es="Escritorio con teclado" data-tr="Klavye ile masaüstü yönetimi" data-pt="Ambiente de trabalho com teclado">Работа с клавиатурата</h3>
+<p data-en="Sway tiles windows automatically. Launch apps with fuzzel and open network settings with one click in Waybar." data-ru="Sway автоматически размещает окна. Запускайте приложения через fuzzel и открывайте настройки сети одним щелчком на панели Waybar." data-es="Sway organiza las ventanas automáticamente. Abre aplicaciones con fuzzel y accede a los ajustes de red con un clic en Waybar." data-tr="Sway pencereleri otomatik olarak döşer. Uygulamaları fuzzel ile başlatın ve Waybar’dan tek tıkla ağ ayarlarını açın." data-pt="O Sway organiza as janelas automaticamente. Abra aplicações com o fuzzel e aceda às definições de rede com um clique no Waybar.">Sway подрежда прозорците автоматично. С fuzzel стартираш приложения, а от панела Waybar отваряш мрежовите настройки с едно щракване.</p>
+</div>
+<div>
+<h3 data-en="Try before installing" data-ru="Запуск без установки" data-es="Prueba sin instalación" data-tr="Kurulum yapmadan deneyin" data-pt="Experimente sem instalar">Проба без инсталация</h3>
+<p data-en="Boot the Live ISO from USB or in QEMU to explore the system before installing. Limine supports both UEFI and legacy BIOS on x86_64." data-ru="Запустите Live ISO с USB или в QEMU, чтобы изучить систему до установки. Limine поддерживает UEFI и устаревший BIOS на x86_64." data-es="Arranca la ISO en vivo desde USB o en QEMU antes de instalar. Limine admite UEFI y BIOS tradicional en x86_64." data-tr="Kurulumdan önce canlı ISO’yu USB’den veya QEMU’da başlatın. Limine, x86_64 üzerinde hem UEFI hem de eski BIOS sistemlerini destekler." data-pt="Inicie a ISO live por USB ou no QEMU antes de instalar. O Limine suporta UEFI e BIOS tradicional em x86_64.">Стартирай Live ISO от USB или в QEMU, за да разгледаш системата преди инсталация. Limine поддържа както UEFI, така и по-стария BIOS на x86_64.</p>
+</div>
+<div>
+<h3 data-en="Offline installation" data-ru="Установка без интернета" data-es="Instalación sin conexión" data-tr="Çevrimdışı kurulum" data-pt="Instalação sem Internet">Инсталация без интернет</h3>
+<p data-en="The installer copies the desktop directly from the ISO. Use a whole disk or select existing partitions on an internal, USB or virtual drive." data-ru="Установщик копирует рабочую среду прямо из ISO. Можно использовать весь диск или выбрать существующие разделы на внутреннем, внешнем USB или виртуальном диске." data-es="El instalador copia el escritorio desde la ISO. Usa todo el disco o selecciona particiones existentes en una unidad interna, USB o virtual." data-tr="Kurulum aracı masaüstünü doğrudan ISO’dan kopyalar. Dahili, USB veya sanal diskin tamamını kullanabilir ya da mevcut bölümleri seçebilirsiniz." data-pt="O instalador copia o ambiente de trabalho diretamente da ISO. Use o disco inteiro ou selecione partições existentes num disco interno, USB ou virtual.">Инсталаторът копира работната среда направо от ISO образа. Можеш да използваш цял диск или да посочиш съществуващи дялове на вътрешен, USB или виртуален диск.</p>
+</div>
+<div>
+<h3 data-en="Separate Btrfs subvolumes" data-ru="Отдельные подтома Btrfs" data-es="Subvolúmenes Btrfs separados" data-tr="Ayrı Btrfs alt birimleri" data-pt="Subvolumes Btrfs separados">Отделни данни в Btrfs</h3>
+<p data-en="Personal files, logs and caches live in separate subvolumes. Take a snapshot of the system without including the contents of /home." data-ru="Личные файлы, журналы и кеш хранятся в отдельных подтомах. Можно сделать снимок системы без содержимого /home." data-es="Los archivos personales, registros y cachés ocupan subvolúmenes separados. Puedes crear una instantánea del sistema sin incluir el contenido de /home." data-tr="Kişisel dosyalar, günlükler ve önbellek ayrı alt birimlerde tutulur. Böylece /home içeriğini dahil etmeden sistemin anlık görüntüsünü alabilirsiniz." data-pt="Os ficheiros pessoais, registos e caches ficam em subvolumes separados. Pode criar uma imagem instantânea do sistema sem incluir o conteúdo de /home.">Личните файлове, системните журнали и кешът са в отделни подтомове. Така можеш да правиш моментни снимки на системата, без да включваш съдържанието на /home.</p>
+</div>
+<div>
+<h3 data-en="Kernel testing" data-ru="Проверка изменений ядра" data-es="Pruebas del núcleo" data-tr="Çekirdek testleri" data-pt="Testes do núcleo">Измерими промени в ядрото</h3>
+<p data-en="Developers can compare kernel configurations and measure latency with cyclictest in QEMU to spot regressions after a change." data-ru="Разработчики могут сравнивать конфигурации ядра и измерять задержки с помощью cyclictest в QEMU, чтобы выявлять ухудшения после изменений." data-es="Los desarrolladores pueden comparar configuraciones del núcleo y medir la latencia con cyclictest en QEMU para detectar regresiones." data-tr="Geliştiriciler çekirdek yapılandırmalarını karşılaştırabilir ve değişikliklerden sonra performans kayıplarını saptamak için QEMU’da cyclictest ile gecikmeyi ölçebilir." data-pt="Os programadores podem comparar configurações do núcleo e medir a latência com o cyclictest no QEMU para detetar regressões.">Разработчиците могат да сравняват конфигурациите на ядрото и да измерват закъсненията с cyclictest в QEMU. Така по-лесно откриват влошаване след промяна.</p>
+</div>
+</div>
+</section>
+<section id="architecture">
+<h2 data-en="Architecture" data-ru="Архитектура" data-es="Arquitectura" data-tr="Mimari" data-pt="Arquitetura">Архитектура</h2>
+<p data-en="Reference diagrams from BGOS v0.0.2-m2. Open a diagram at full size to read the original English labels." data-ru="Справочные схемы из BGOS v0.0.2-m2. Откройте схему в полном размере, чтобы прочитать оригинальные подписи на английском." data-es="Diagramas de referencia de BGOS v0.0.2-m2. Abre un diagrama a tamaño completo para leer las etiquetas originales en inglés." data-tr="BGOS v0.0.2-m2 referans şemaları. İngilizce etiketleri okumak için şemayı tam boyutta açın." data-pt="Diagramas de referência do BGOS v0.0.2-m2. Abra um diagrama em tamanho real para ler as legendas originais em inglês.">Референтни схеми от BGOS v0.0.2-m2. Отвори схема в пълен размер, за да прочетеш оригиналните надписи на английски.</p>
+<div class="grid diagrams">
+<a href="architecture/01-system-layers.png" target="_blank" rel="noopener">
+<div class="preview"><img loading="lazy" src="architecture/01-system-layers.png" alt=""><span>A1 ↗</span></div>
+<h3 data-en="System layers" data-ru="Слои системы" data-es="Capas del sistema" data-tr="Sistem katmanları" data-pt="Camadas do sistema">Системни слоеве</h3>
+<p data-en="From hardware and the kernel to runit services and the Sway desktop." data-ru="От оборудования и ядра до служб runit и среды Sway." data-es="Del hardware y el núcleo a los servicios de runit y el escritorio Sway." data-tr="Donanım ve çekirdekten runit hizmetlerine ve Sway masaüstüne." data-pt="Do hardware e do núcleo aos serviços do runit e ao ambiente Sway.">От хардуера и ядрото до услугите на runit и работната среда Sway.</p>
+</a>
+<a href="architecture/02-port-lifecycle.png" target="_blank" rel="noopener">
+<div class="preview"><img loading="lazy" src="architecture/02-port-lifecycle.png" alt=""><span>A2 ↗</span></div>
+<h3 data-en="Port lifecycle" data-ru="Жизненный цикл Port" data-es="Ciclo de vida de Port" data-tr="Port yaşam döngüsü" data-pt="Ciclo de vida do Port">Жизнен цикъл на Port</h3>
+<p data-en="How Port tracks active packages and deactivates them when their time expires." data-ru="Как Port отслеживает активные пакеты и отключает их по истечении срока." data-es="Cómo Port controla los paquetes activos y los desactiva al vencer el plazo." data-tr="Port etkin paketleri nasıl izler ve süre dolduğunda nasıl devre dışı bırakır?" data-pt="Como o Port monitoriza os pacotes ativos e os desativa no fim do prazo.">Как Port следи активните пакети и ги деактивира при изтичане на срока.</p>
+</a>
+<a href="architecture/03-build-pipeline.png" target="_blank" rel="noopener">
+<div class="preview"><img loading="lazy" src="architecture/03-build-pipeline.png" alt=""><span>A3 ↗</span></div>
+<h3 data-en="ISO build pipeline" data-ru="Сборка ISO" data-es="Creación de la ISO" data-tr="ISO oluşturma" data-pt="Criação da ISO">Създаване на ISO</h3>
+<p data-en="How the kernel, packages and root filesystem come together in a Live ISO." data-ru="Как ядро, пакеты и корневая файловая система объединяются в Live ISO." data-es="Cómo se combinan el núcleo, los paquetes y el sistema de archivos raíz en una ISO en vivo." data-tr="Çekirdek, paketler ve kök dosya sistemi canlı ISO kalıbında nasıl birleşir?" data-pt="Como o núcleo, os pacotes e o sistema de ficheiros raiz formam uma ISO live.">Как ядрото, пакетите и кореновата файлова система се обединяват в Live ISO.</p>
+</a>
+<a href="architecture/04-boot-flow.png" target="_blank" rel="noopener">
+<div class="preview"><img loading="lazy" src="architecture/04-boot-flow.png" alt=""><span>A4 ↗</span></div>
+<h3 data-en="Boot sequence" data-ru="Загрузка системы" data-es="Arranque del sistema" data-tr="Önyükleme sırası" data-pt="Arranque do sistema">Зареждане на системата</h3>
+<p data-en="From UEFI or BIOS through Limine and initramfs to Sway. The installer does not support encryption." data-ru="От UEFI или BIOS через Limine и initramfs до Sway. Установщик не поддерживает шифрование." data-es="De UEFI o BIOS a Sway mediante Limine e initramfs. El instalador no admite cifrado." data-tr="UEFI veya BIOS’tan Limine ve initramfs üzerinden Sway’e. Kurulum aracı şifrelemeyi desteklemiyor." data-pt="De UEFI ou BIOS até ao Sway via Limine e initramfs. O instalador não suporta encriptação.">От UEFI или BIOS през Limine и initramfs до сесията в Sway. Инсталаторът не поддържа криптиране.</p>
+</a>
+<a href="architecture/05-filesystem-layout.png" target="_blank" rel="noopener">
+<div class="preview"><img loading="lazy" src="architecture/05-filesystem-layout.png" alt=""><span>A5 ↗</span></div>
+<h3 data-en="Filesystem layout" data-ru="Файловая система" data-es="Sistema de archivos" data-tr="Dosya sistemi" data-pt="Sistema de ficheiros">Файлова система</h3>
+<p data-en="The old layout shows a separate /boot. The current installer uses the EFI partition for the kernel and separate Btrfs subvolumes for @var-log and @var-cache." data-ru="На старой схеме выделен /boot. Теперь установщик размещает ядро на разделе EFI и создаёт подтома Btrfs @var-log и @var-cache." data-es="El diseño anterior separaba /boot. El instalador actual coloca el núcleo en la partición EFI y crea los subvolúmenes Btrfs @var-log y @var-cache." data-tr="Eski şemada /boot ayrıdır. Güncel kurulum aracı çekirdeği EFI bölümüne yerleştirir ve @var-log ile @var-cache Btrfs alt birimlerini oluşturur." data-pt="O esquema antigo separava /boot. O instalador atual coloca o núcleo na partição EFI e cria os subvolumes Btrfs @var-log e @var-cache.">Старата схема показва отделен /boot. Сегашният инсталатор зарежда ядрото от EFI дяла и отделя @var-log и @var-cache в Btrfs.</p>
+</a>
+<a href="architecture/06-ignite-sequence.png" target="_blank" rel="noopener">
+<div class="preview"><img loading="lazy" src="architecture/06-ignite-sequence.png" alt=""><span>A6 ↗</span></div>
+<h3 data-en="Activation with port ignite" data-ru="Активация через port ignite" data-es="Activación con port ignite" data-tr="port ignite ile etkinleştirme" data-pt="Ativação com port ignite">Активиране с port ignite</h3>
+<p data-en="How Port checks for conflicts, saves state and starts the service through runit." data-ru="Как Port проверяет конфликты, сохраняет состояние и запускает службу через runit." data-es="Cómo Port detecta conflictos, guarda el estado e inicia el servicio con runit." data-tr="Port çakışmaları nasıl denetler, durumu nasıl kaydeder ve hizmeti runit ile nasıl başlatır?" data-pt="Como o Port verifica conflitos, guarda o estado e inicia o serviço com o runit.">Как Port проверява за конфликти, записва състоянието и стартира услугата чрез runit.</p>
+</a>
+</div></section>
+<section id="start" class="row"><div><strong style="color:var(--p)">PRE-ALPHA · x86_64</strong><h2 data-en="Try atikOS in QEMU" data-ru="Попробуйте atikOS в QEMU" data-es="Prueba atikOS en QEMU" data-tr="atikOS’u QEMU’da deneyin" data-pt="Experimente o atikOS no QEMU">Пробвай atikOS в QEMU</h2><p data-en="From the project root on Linux, build the Live ISO and boot it in a virtual machine. You need the build dependencies, QEMU and OVMF." data-ru="В корневом каталоге проекта под Linux соберите образ Live ISO и запустите его в виртуальной машине. Понадобятся зависимости для сборки, QEMU и OVMF." data-es="Desde el directorio raíz del proyecto en Linux, crea la imagen ISO en vivo y arráncala en una máquina virtual. Necesitas las dependencias de compilación, QEMU y OVMF." data-tr="Linux’ta projenin kök dizininden canlı ISO kalıbını oluşturun ve sanal makinede başlatın. Derleme bağımlılıkları, QEMU ve OVMF gereklidir." data-pt="No Linux, crie a imagem ISO live na raiz do projeto e inicie-a numa máquina virtual. São necessários os pacotes de compilação, o QEMU e o OVMF.">От основната директория на проекта под Linux създай Live ISO и го стартирай във виртуална машина. Нужни са зависимостите за компилация, QEMU и OVMF.</p></div>
+<div class="terminal"><div class="bar">Bash<button data-en="Copy" data-ru="Копировать" data-es="Copiar" data-tr="Kopyala" data-pt="Copiar">Копирай</button></div><pre><i>$</i> ./build.sh
+<i>$</i> ./qemu.sh</pre></div></section>
+<section id="guide"><h2 data-en="Quick reference" data-ru="Краткая справка" data-es="Guía rápida" data-tr="Hızlı başvuru" data-pt="Guia rápido">Справочник</h2>
+<details open><summary data-en="Where is the Live ISO?" data-ru="Где находится образ Live ISO?" data-es="¿Dónde está la imagen ISO en vivo?" data-tr="Canlı ISO kalıbı nerede?" data-pt="Onde está a imagem ISO live?">Къде е Live ISO образът?</summary><p data-en="After a successful build, the image is in build/atikos-live.iso. To build and boot in one step, run ./run.sh." data-ru="После успешной сборки образ находится в build/atikos-live.iso. Для сборки и запуска одной командой выполните ./run.sh." data-es="Tras la compilación, la imagen se guarda en build/atikos-live.iso. Para compilar y arrancar en un solo paso, ejecuta ./run.sh." data-tr="Başarılı bir derlemeden sonra kalıp build/atikos-live.iso konumuna kaydedilir. Tek adımda derleyip başlatmak için ./run.sh komutunu çalıştırın." data-pt="Após a compilação, a imagem fica em build/atikos-live.iso. Para compilar e iniciar num só passo, execute ./run.sh.">След успешна компилация образът е в build/atikos-live.iso. За компилация и стартиране с една команда използвай ./run.sh.</p></details>
+<details><summary data-en="Where does QEMU save the installation?" data-ru="Куда QEMU сохраняет установленную систему?" data-es="¿Dónde guarda QEMU la instalación?" data-tr="QEMU kurulumu nereye kaydeder?" data-pt="Onde é que o QEMU guarda a instalação?">Къде QEMU записва инсталацията?</summary><p data-en="The default virtual disk is build/qemu-install-target.qcow2. After installation, boot from it with ATIKOS_BOOT_TARGET=1 ./qemu.sh." data-ru="Виртуальный диск по умолчанию — build/qemu-install-target.qcow2. После установки загрузитесь с него командой ATIKOS_BOOT_TARGET=1 ./qemu.sh." data-es="El disco virtual predeterminado es build/qemu-install-target.qcow2. Tras la instalación, arranca desde él con ATIKOS_BOOT_TARGET=1 ./qemu.sh." data-tr="Varsayılan sanal disk build/qemu-install-target.qcow2 dosyasıdır. Kurulumdan sonra bu diskten başlatmak için ATIKOS_BOOT_TARGET=1 ./qemu.sh komutunu çalıştırın." data-pt="O disco virtual predefinido é build/qemu-install-target.qcow2. Após a instalação, inicie o sistema a partir desse disco com ATIKOS_BOOT_TARGET=1 ./qemu.sh.">Виртуалният диск по подразбиране е build/qemu-install-target.qcow2. След инсталация стартирай от него с ATIKOS_BOOT_TARGET=1 ./qemu.sh.</p></details>
+<details><summary data-en="Is atikOS ready for production?" data-ru="Готова ли atikOS к промышленной эксплуатации?" data-es="¿Está atikOS listo para su uso en producción?" data-tr="atikOS üretim ortamında kullanıma hazır mı?" data-pt="O atikOS está pronto para uso em produção?">Готова ли е atikOS за продукционна среда?</summary><p data-en="The project is in pre-alpha. Use a virtual machine for testing." data-ru="Проект находится на стадии пре-альфа. Для тестирования используйте виртуальную машину." data-es="El proyecto está en fase prealfa. Usa una máquina virtual para las pruebas." data-tr="Proje henüz alfa öncesi aşamada. Testler için sanal makine kullanın." data-pt="O projeto está na fase pré-alfa. Utilize uma máquina virtual para os testes.">Проектът е в етап pre-alpha. За тестове използвай виртуална машина.</p></details>
+</section>
+</main>
+<footer>atikOS · MIT / GPLv2<a href="#home" data-en="Back to top ↑" data-ru="Наверх ↑" data-es="Volver arriba ↑" data-tr="Başa dön ↑" data-pt="Voltar ao topo ↑">Към началото ↑</a></footer>
+<script>
+const language=document.querySelector('select'), copy=document.querySelector('button')
+const labels=document.querySelectorAll('[data-en]')
+labels.forEach(el=>el.dataset.bg=el.textContent)
+const messages={
+ bg:['Език','Linux за работа в реално време','Копирано ✓','Копирай командите'],
+ en:['Language','Real-time Linux','Copied ✓','Copy commands'],
+ ru:['Язык','Linux реального времени','Скопировано ✓','Скопируйте команды'],
+ es:['Idioma','Linux en tiempo real','Copiado ✓','Copia los comandos'],
+ tr:['Dil','Gerçek zamanlı Linux','Kopyalandı ✓','Komutları kopyalayın'],
+ pt:['Idioma','Linux de tempo real','Copiado ✓','Copie os comandos']
+}
+try{
+ const saved=localStorage.getItem('atikOS.language')
+ if([...language.options].some(option=>option.value===saved)) language.value=saved
+}catch{}
+function translate(){
+ const lang=language.value
+ document.documentElement.lang=lang
+ language.setAttribute('aria-label',messages[lang][0])
+ document.title='atikOS — '+messages[lang][1]
+ labels.forEach(el=>el.textContent=el.dataset[lang])
+}
+language.onchange=()=>{
+ translate()
+ try{localStorage.setItem('atikOS.language',language.value)}catch{}
+}
+translate()
+let timer
+copy.onclick=async()=>{
+ try{
+  await navigator.clipboard.writeText('./build.sh\n./qemu.sh')
+  copy.textContent=messages[language.value][2]
+ }catch{
+  window.prompt(messages[language.value][3],'./build.sh && ./qemu.sh')
+ }
+ clearTimeout(timer)
+ timer=setTimeout(()=>copy.textContent=copy.dataset[language.value],1800)
+}
+const links=[...document.querySelectorAll('.links a')]
+function highlight(){
+ const active=links.findLast(link=>document.querySelector(link.hash).getBoundingClientRect().top<=130)
+ links.forEach(link=>link.classList.toggle('active',link===(links.find(a=>a.hash===location.hash)||active||links[0])))
+}
+addEventListener('hashchange',highlight)
+highlight()
+</script>
+</html>
